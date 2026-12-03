@@ -20,6 +20,9 @@ final class HubPreferencesStore {
         static let bookmarks = "hub_bookmarks_v1"
         static let lastSyncLabel = "hub_last_sync_label_v1"
         static let lastSyncNewCount = "hub_last_sync_new_count_v1"
+        static let scheduleClasses = "hub_schedule_classes_v1"
+        static let scheduleFileName = "hub_schedule_file_name_v1"
+        static let scheduleRemindersEnabled = "hub_schedule_reminders_enabled_v1"
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -146,5 +149,42 @@ final class HubPreferencesStore {
             defaults.set(data, forKey: Keys.bookmarks)
         }
         return capped
+    }
+
+    func getScheduleClasses() -> [ClassScheduleItem] {
+        guard let data = defaults.data(forKey: Keys.scheduleClasses),
+              let list = try? decoder.decode([ClassScheduleItem].self, from: data) else {
+            return []
+        }
+        return list
+    }
+
+    func saveScheduleClasses(_ classes: [ClassScheduleItem], fileName: String? = nil) {
+        if let data = try? encoder.encode(classes) {
+            defaults.set(data, forKey: Keys.scheduleClasses)
+        }
+        if let fileName = fileName {
+            defaults.set(fileName, forKey: Keys.scheduleFileName)
+        }
+    }
+
+    func getScheduleFileName() -> String {
+        defaults.string(forKey: Keys.scheduleFileName) ?? ""
+    }
+
+    func isScheduleRemindersEnabled() -> Bool {
+        if defaults.object(forKey: Keys.scheduleRemindersEnabled) == nil {
+            return true
+        }
+        return defaults.bool(forKey: Keys.scheduleRemindersEnabled)
+    }
+
+    func setScheduleRemindersEnabled(_ enabled: Bool) {
+        defaults.set(enabled, forKey: Keys.scheduleRemindersEnabled)
+    }
+
+    func clearSchedule() {
+        defaults.removeObject(forKey: Keys.scheduleClasses)
+        defaults.removeObject(forKey: Keys.scheduleFileName)
     }
 }

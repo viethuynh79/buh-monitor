@@ -2,6 +2,13 @@ package vn.hub.news.model
 
 import kotlinx.serialization.Serializable
 import java.text.Normalizer
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 @Serializable
 data class AuthorInfo(
@@ -314,6 +321,222 @@ object NewsDiffEngine {
                 stripVietnameseAccents(item.title).contains(normQuery) ||
                 stripVietnameseAccents(item.sourceName).contains(normQuery)
             matchSource && matchTopic && matchTime && matchQuery
+        }
+    }
+}
+
+@Serializable
+data class ClassScheduleItem(
+    val id: String = "",
+    val courseCode: String = "",
+    val courseName: String = "",
+    val dayOfWeek: Int = 2,
+    val dayLabel: String = "Thứ 2",
+    val session: String = "morning",
+    val sessionLabel: String = "Ca Sáng",
+    val startHour: Int = 7,
+    val startMinute: Int = 0,
+    val timeLabel: String = "07:00",
+    val room: String = "",
+    val campus: String = "",
+    val startDate: String = "",
+    val endDate: String = "",
+    val excludedDates: List<String> = emptyList(),
+    val note: String = "",
+)
+
+@Serializable
+data class ScheduleOccurrence(
+    val key: String = "",
+    val classId: String = "",
+    val courseCode: String = "",
+    val courseName: String = "",
+    val dateYmd: String = "",
+    val dateLabel: String = "",
+    val dayLabel: String = "",
+    val session: String = "morning",
+    val sessionLabel: String = "Ca Sáng",
+    val timeLabel: String = "07:00",
+    val room: String = "",
+    val campus: String = "",
+    val note: String = "",
+    val classStartMs: Long = 0L,
+    val remind12hMs: Long = 0L,
+    val remind30mMs: Long = 0L,
+    val remind12hLabel: String = "",
+    val remind30mLabel: String = "",
+)
+
+@Serializable
+data class ScheduleParseResponse(
+    val ok: Boolean = false,
+    val error: String = "",
+    val fileName: String = "",
+    val count: Int = 0,
+    val morningStart: String = "07:00",
+    val afternoonStart: String = "13:00",
+    val classes: List<ClassScheduleItem> = emptyList(),
+)
+
+object ScheduleReminderEngine {
+    val VN_ZONE: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
+    const val MORNING_HOUR = 7
+    const val AFTERNOON_HOUR = 13
+    const val EVENING_HOUR = 18
+    const val REMIND_12H_MS = 12L * 3600L * 1000L
+    const val REMIND_30M_MS = 30L * 60L * 1000L
+
+    private val ymdFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+    private val dmYFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    private val hmDmFormatter = DateTimeFormatter.ofPattern("HH:mm · dd/MM")
+
+    fun dayLabelFor(dayOfWeek: Int): String = when (dayOfWeek) {
+        2 -> "Thứ 2"
+        3 -> "Thứ 3"
+        4 -> "Thứ 4"
+        5 -> "Thứ 5"
+        6 -> "Thứ 6"
+        7 -> "Thứ 7"
+        8 -> "Chủ nhật"
+        else -> "Thứ 2"
+    }
+
+    fun vnDayOfWeekFromJava(dow: DayOfWeek): Int = when (dow) {
+        DayOfWeek.MONDAY -> 2
+        DayOfWeek.TUESDAY -> 3
+        DayOfWeek.WEDNESDAY -> 4
+        DayOfWeek.THURSDAY -> 5
+        DayOfWeek.FRIDAY -> 6
+        DayOfWeek.SATURDAY -> 7
+        DayOfWeek.SUNDAY -> 8
+    }
+
+    fun buildManualClass(
+        courseName: String,
+        courseCode: String = "",
+        dayOfWeek: Int = 2,
+        session: String = "morning",
+        room: String = "",
+        campus: String = "",
+        startDate: String = "",
+        endDate: String = "",
+        note: String = "",
+    ): ClassScheduleItem {
+        val (hour, label) = when (session) {
+            "afternoon" -> AFTERNOON_HOUR to "Ca Chiều"
+            "evening" -> EVENING_HOUR to "Ca Tối"
+            else -> MORNING_HOUR to "Ca Sáng"
+        }
+        val cleanSession = when (session) {
+            "afternoon", "evening" -> session
+            else -> "morning"
+        }
+        val safeDow = dayOfWeek.coerceIn(2, 8)
+        val timeText = "%02d:00".format(hour)
+        return ClassScheduleItem(
+            id = "manual_${System.currentTimeMillis()}_${(100..999).random()}",
+            courseCode = courseCode.trim(),
+            courseName = courseName.trim(),
+            dayOfWeek = safeDow,
+            dayLabel = dayLabelFor(safeDow),
+            session = cleanSession,
+            sessionLabel = label,
+            startHour = hour,
+            startMinute = 0,
+            timeLabel = timeText,
+            room = room.trim(),
+            campus = campus.trim(),
+            startDate = startDate.trim(),
+            endDate = endDate.trim(),
+            excludedDates = emptyList(),
+            note = note.trim(),
+        )
+    }
+
+    fun generateUpcoming(
+        classes: List<ClassScheduleItem>,
+        nowMs: Long = System.currentTimeMillis(),
+        maxDays: Int = 210,
+        maxCount: Int = 60,
+    ): List<ScheduleOccurrence> {
+        if (classes.isEmpty()) return emptyList()
+        val nowZoned = Instant.ofEpochMilli(nowMs).atZone(VN_ZONE)
+        val today = nowZoned.toLocalDate()
+        val out = mutableListOf<ScheduleOccurrence>()
+
+        for (offset in 0..maxDays) {
+            val date = today.plusDays(offset.toLong())
+            val ymd = date.format(ymdFormatter)
+            val dateLabel = date.format(dmYFormatter)
+            val vnDow = vnDayOfWeekFromJava(date.dayOfWeek)
+
+            for (cls in classes) {
+                if (cls.dayOfWeek != vnDow) continue
+                if (cls.startDate.isNotBlank() && ymd < cls.startDate) continue
+                if (cls.endDate.isNotBlank() && ymd > cls.endDate) continue
+                if (ymd in cls.excludedDates) continue
+
+                val startHour = when {
+                    cls.startHour in 0..23 -> cls.startHour
+                    cls.session == "afternoon" -> AFTERNOON_HOUR
+                    cls.session == "evening" -> EVENING_HOUR
+                    else -> MORNING_HOUR
+                }
+                val startMin = cls.startMinute.coerceIn(0, 59)
+                val classZdt = ZonedDateTime.of(date, LocalTime.of(startHour, startMin), VN_ZONE)
+                val classStartMs = classZdt.toInstant().toEpochMilli()
+                if (classStartMs <= nowMs) continue
+
+                val r12Ms = classStartMs - REMIND_12H_MS
+                val r30Ms = classStartMs - REMIND_30M_MS
+                val r12Label = Instant.ofEpochMilli(r12Ms).atZone(VN_ZONE).format(hmDmFormatter)
+                val r30Label = Instant.ofEpochMilli(r30Ms).atZone(VN_ZONE).format(hmDmFormatter)
+                val timeLabel = cls.timeLabel.ifBlank { "%02d:%02d".format(startHour, startMin) }
+
+                out += ScheduleOccurrence(
+                    key = "${cls.id}_$ymd",
+                    classId = cls.id,
+                    courseCode = cls.courseCode,
+                    courseName = cls.courseName,
+                    dateYmd = ymd,
+                    dateLabel = dateLabel,
+                    dayLabel = cls.dayLabel.ifBlank { dayLabelFor(vnDow) },
+                    session = cls.session,
+                    sessionLabel = cls.sessionLabel.ifBlank {
+                        when (cls.session) {
+                            "afternoon" -> "Ca Chiều"
+                            "evening" -> "Ca Tối"
+                            else -> "Ca Sáng"
+                        }
+                    },
+                    timeLabel = timeLabel,
+                    room = cls.room,
+                    campus = cls.campus,
+                    note = cls.note,
+                    classStartMs = classStartMs,
+                    remind12hMs = r12Ms,
+                    remind30mMs = r30Ms,
+                    remind12hLabel = r12Label,
+                    remind30mLabel = r30Label,
+                )
+            }
+            if (out.size >= maxCount * 2) break
+        }
+
+        return out
+            .sortedWith(compareBy<ScheduleOccurrence> { it.classStartMs }.thenBy { it.courseName })
+            .take(maxCount)
+    }
+
+    fun formatCountdown(targetMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+        val diffMin = ((targetMs - nowMs) / 60_000L).coerceAtLeast(1L)
+        val days = diffMin / (24L * 60L)
+        val hours = (diffMin % (24L * 60L)) / 60L
+        val mins = diffMin % 60L
+        return when {
+            days > 0 -> if (hours > 0) "Còn $days ngày $hours giờ" else "Còn $days ngày"
+            hours > 0 -> if (mins > 0) "Còn $hours giờ $mins phút" else "Còn $hours giờ"
+            else -> "Còn $mins phút"
         }
     }
 }

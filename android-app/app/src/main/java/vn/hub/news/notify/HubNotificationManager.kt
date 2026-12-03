@@ -16,11 +16,13 @@ import vn.hub.news.MainActivity
 import vn.hub.news.R
 import vn.hub.news.model.AdminAnnouncement
 import vn.hub.news.model.NewsItem
+import vn.hub.news.model.ScheduleOccurrence
 
 object HubNotificationManager {
     const val CHANNEL_URGENT = "hub_news_urgent"
     const val CHANNEL_ONLINE = "hub_news_online"
     const val CHANNEL_GENERAL = "hub_news_general"
+    const val CHANNEL_SCHEDULE = "hub_news_schedule"
     const val CHANNEL_MONITOR = "hub_news_monitor"
 
     const val EXTRA_OPEN_CODE = "extra_open_code"
@@ -28,6 +30,7 @@ object HubNotificationManager {
     const val EXTRA_OPEN_TITLE = "extra_open_title"
     const val EXTRA_OPEN_URL = "extra_open_url"
     const val EXTRA_OPEN_SOURCE = "extra_open_source"
+    const val EXTRA_OPEN_TAB = "extra_open_tab"
 
     private const val GROUP_KEY_HUB = "vn.hub.news.GROUP_NOTICES"
     const val FOREGROUND_SERVICE_ID = 9001
@@ -63,6 +66,15 @@ object HubNotificationManager {
             description = "Thông báo từ Phòng Khảo thí, Đào tạo, SCC, Cổng Chính và Tài chính"
         }
 
+        val scheduleChannel = NotificationChannel(
+            CHANNEL_SCHEDULE,
+            "Lịch học cá nhân (12 tiếng & 30 phút)",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Nhắc riêng lịch học cá nhân trước 12 tiếng và 30 phút (Ca Sáng 07:00, Ca Chiều 13:00)"
+            enableVibration(true)
+        }
+
         val monitorChannel = NotificationChannel(
             CHANNEL_MONITOR,
             "Dịch vụ quét nhanh 5 phút",
@@ -73,7 +85,7 @@ object HubNotificationManager {
         }
 
         manager.createNotificationChannels(
-            listOf(urgentChannel, onlineChannel, generalChannel, monitorChannel)
+            listOf(urgentChannel, onlineChannel, generalChannel, scheduleChannel, monitorChannel)
         )
     }
 
@@ -235,6 +247,115 @@ object HubNotificationManager {
             true
         } catch (_: SecurityException) {
             false
+        }
+    }
+
+    fun notifyClassReminder(
+        context: Context,
+        courseName: String,
+        courseCode: String,
+        sessionLabel: String,
+        timeLabel: String,
+        dateLabel: String,
+        room: String,
+        campus: String,
+        note: String,
+        is30Min: Boolean,
+        notificationId: Int,
+    ): Boolean {
+        if (!hasNotificationPermission(context)) return false
+        createChannels(context)
+
+        val title = if (is30Min) {
+            "Sắp vào lớp (30 phút nữa) · $timeLabel"
+        } else {
+            "Nhắc lịch học (12 tiếng nữa) · $timeLabel"
+        }
+
+        val locationParts = buildList {
+            if (room.isNotBlank()) add("Phòng $room")
+            if (campus.isNotBlank()) add("CS $campus")
+        }
+        val locationLine = locationParts.joinToString(" · ")
+        val summaryLine = buildList {
+            add(courseName)
+            if (locationLine.isNotBlank()) add(locationLine)
+        }.joinToString(" · ")
+
+        val detailLines = buildString {
+            append(courseName)
+            if (courseCode.isNotBlank()) append(" ($courseCode)")
+            append("\nThời gian: $sessionLabel · $timeLabel · $dateLabel")
+            if (locationLine.isNotBlank()) append("\nĐịa điểm: $locationLine")
+            if (note.isNotBlank()) append("\nGhi chú: $note")
+            append(
+                if (is30Min) "\nChuẩn bị vào lớp trong 30 phút nữa."
+                else "\nNhắc trước 12 tiếng để chuẩn bị bài và đi học đúng giờ."
+            )
+        }
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_TAB, 1)
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            notificationId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_SCHEDULE)
+            .setSmallIcon(R.drawable.ic_stat_hub)
+            .setColor(if (is30Min) COLOR_HUB_RED else COLOR_HUB_NAVY)
+            .setContentTitle(title)
+            .setContentText(summaryLine)
+            .setSubText(sessionLabel)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(detailLines))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(if (is30Min) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+
+        return try {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    fun notifyTestClassReminder(context: Context, nextOcc: ScheduleOccurrence?): Boolean {
+        val occ = nextOcc
+        return if (occ != null) {
+            notifyClassReminder(
+                context = context,
+                courseName = occ.courseName,
+                courseCode = occ.courseCode,
+                sessionLabel = occ.sessionLabel,
+                timeLabel = occ.timeLabel,
+                dateLabel = occ.dateLabel,
+                room = occ.room,
+                campus = occ.campus,
+                note = occ.note.ifBlank { "Thử nghiệm thông báo lịch học cá nhân" },
+                is30Min = true,
+                notificationId = 8899,
+            )
+        } else {
+            notifyClassReminder(
+                context = context,
+                courseName = "Môn học mẫu · HUB News",
+                courseCode = "HUB",
+                sessionLabel = "Ca Sáng",
+                timeLabel = "07:00",
+                dateLabel = "Ngày mai",
+                room = "A005",
+                campus = "TĐ",
+                note = "Hệ thống sẽ tự động nhắc trước 12 tiếng (19:00) và 30 phút (06:30)",
+                is30Min = true,
+                notificationId = 8899,
+            )
         }
     }
 }

@@ -107,11 +107,35 @@ final class HubApiClient {
         return parsed
     }
 
+    func parseScheduleHtml(html: String, fileName: String) async throws -> ScheduleParseResponse {
+        guard let url = URL(string: "\(baseURL)/api/schedule/parse") else {
+            throw HubApiError.invalidURL
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        req.setValue("HUBNewsIOS/1.2.0", forHTTPHeaderField: "User-Agent")
+
+        let payload: [String: String] = ["html": html, "fileName": fileName]
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload, options: [])
+
+        let (data, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse else {
+            throw HubApiError.serverError("Phản hồi không hợp lệ")
+        }
+        let parsed = try? decoder.decode(ScheduleParseResponse.self, from: data)
+        if !(200..<300).contains(http.statusCode) || parsed?.ok != true {
+            throw HubApiError.serverError(parsed?.error ?? "Không tìm thấy môn học hợp lệ trong file .htm này")
+        }
+        return parsed!
+    }
+
     private func executeGET(url: URL) async throws -> Data {
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        req.setValue("HUBNewsIOS/1.1.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("HUBNewsIOS/1.2.0", forHTTPHeaderField: "User-Agent")
 
         let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse else {

@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoneAll
@@ -156,6 +157,7 @@ fun HubNewsApp(
 
     // Preserved scroll state per tab + smooth tap-active-tab-to-top
     val feedListState = rememberLazyListState()
+    val scheduleListState = rememberLazyListState()
     val portalsListState = rememberLazyListState()
     val bookmarksListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()
@@ -163,6 +165,14 @@ fun HubNewsApp(
     val showScrollTop by remember {
         derivedStateOf {
             selectedTab == 0 && feedListState.firstVisibleItemIndex >= 4
+        }
+    }
+
+    LaunchedEffect(state.requestedTab) {
+        val target = state.requestedTab
+        if (target != null) {
+            selectedTab = target
+            viewModel.consumeRequestedTab()
         }
     }
 
@@ -240,8 +250,9 @@ fun HubNewsApp(
                                     Text(
                                         text = when (selectedTab) {
                                             0 -> "7 cổng chính thức · Ưu tiên Online HUB"
-                                            1 -> "Các Cổng HUB & Tiện ích sinh viên"
-                                            2 -> "Thông báo đã lưu (${state.bookmarks.size})"
+                                            1 -> "Lịch học cá nhân · Nhắc trước 12h & 30p"
+                                            2 -> "Các Cổng HUB & Tiện ích sinh viên"
+                                            3 -> "Thông báo đã lưu (${state.bookmarks.size})"
                                             else -> "Thông báo tự động & Cài đặt"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
@@ -283,7 +294,7 @@ fun HubNewsApp(
                                         contentDescription = "Làm mới",
                                     )
                                 }
-                            } else if (selectedTab == 1) {
+                            } else if (selectedTab == 2) {
                                 IconButton(onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     viewModel.checkPortalStatusLive()
@@ -343,7 +354,7 @@ fun HubNewsApp(
                                     Icon(Icons.Rounded.Newspaper, contentDescription = null)
                                 }
                             },
-                            label = { Text("Tin mới") },
+                            label = { Text("Tin mới", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                             colors = navColors,
                         )
                         NavigationBarItem(
@@ -351,13 +362,29 @@ fun HubNewsApp(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (selectedTab == 1) {
-                                    scope.launch { portalsListState.animateScrollToItem(0) }
+                                    scope.launch { scheduleListState.animateScrollToItem(0) }
                                 } else {
                                     selectedTab = 1
                                 }
                             },
-                            icon = { Icon(Icons.Rounded.AccountBalance, contentDescription = null) },
-                            label = { Text("Cổng HUB") },
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        val count = state.scheduleClasses.size
+                                        if (count > 0) {
+                                            Badge(
+                                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            ) {
+                                                Text(if (count > 99) "99+" else count.toString())
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null)
+                                }
+                            },
+                            label = { Text("Lịch học", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                             colors = navColors,
                         )
                         NavigationBarItem(
@@ -365,9 +392,23 @@ fun HubNewsApp(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (selectedTab == 2) {
-                                    scope.launch { bookmarksListState.animateScrollToItem(0) }
+                                    scope.launch { portalsListState.animateScrollToItem(0) }
                                 } else {
                                     selectedTab = 2
+                                }
+                            },
+                            icon = { Icon(Icons.Rounded.AccountBalance, contentDescription = null) },
+                            label = { Text("Cổng HUB", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                            colors = navColors,
+                        )
+                        NavigationBarItem(
+                            selected = selectedTab == 3,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (selectedTab == 3) {
+                                    scope.launch { bookmarksListState.animateScrollToItem(0) }
+                                } else {
+                                    selectedTab = 3
                                 }
                             },
                             icon = {
@@ -387,17 +428,17 @@ fun HubNewsApp(
                                     Icon(Icons.Rounded.Bookmark, contentDescription = null)
                                 }
                             },
-                            label = { Text("Đã lưu") },
+                            label = { Text("Đã lưu", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                             colors = navColors,
                         )
                         NavigationBarItem(
-                            selected = selectedTab == 3,
+                            selected = selectedTab == 4,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (selectedTab == 3) {
+                                if (selectedTab == 4) {
                                     scope.launch { settingsListState.animateScrollToItem(0) }
                                 } else {
-                                    selectedTab = 3
+                                    selectedTab = 4
                                 }
                             },
                             icon = {
@@ -406,7 +447,7 @@ fun HubNewsApp(
                                     contentDescription = null,
                                 )
                             },
-                            label = { Text("Cài đặt") },
+                            label = { Text("Cài đặt", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                             colors = navColors,
                         )
                     }
@@ -431,7 +472,13 @@ fun HubNewsApp(
                             viewModel = viewModel,
                             onRequestPermission = onRequestNotificationPermission,
                         )
-                        1 -> PortalsTab(
+                        1 -> ScheduleTab(
+                            state = state,
+                            listState = scheduleListState,
+                            viewModel = viewModel,
+                            onRequestPermission = onRequestNotificationPermission,
+                        )
+                        2 -> PortalsTab(
                             state = state,
                             listState = portalsListState,
                             onOpenPortalFeed = { key ->
@@ -443,7 +490,7 @@ fun HubNewsApp(
                             onCheckLive = { viewModel.checkPortalStatusLive() },
                             onOpenUrl = { viewModel.openExternalUrl(it) },
                         )
-                        2 -> BookmarksTab(
+                        3 -> BookmarksTab(
                             bookmarks = state.bookmarks,
                             listState = bookmarksListState,
                             onOpen = { viewModel.openArticle(it) },

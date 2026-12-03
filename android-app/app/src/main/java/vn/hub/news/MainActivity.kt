@@ -63,6 +63,11 @@ class MainActivity : ComponentActivity() {
 
     private fun handleDeepLinkIntent(intent: Intent?) {
         if (intent == null) return
+        val openTab = intent.getIntExtra(HubNotificationManager.EXTRA_OPEN_TAB, -1)
+        if (openTab >= 0) {
+            viewModel.requestSelectTab(openTab)
+            intent.removeExtra(HubNotificationManager.EXTRA_OPEN_TAB)
+        }
         val code = intent.getStringExtra(HubNotificationManager.EXTRA_OPEN_CODE).orEmpty()
         val id = intent.getStringExtra(HubNotificationManager.EXTRA_OPEN_ID).orEmpty()
         if (code.isNotBlank() && id.isNotBlank()) {

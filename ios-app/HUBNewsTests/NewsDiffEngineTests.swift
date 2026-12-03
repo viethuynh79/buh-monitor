@@ -134,4 +134,108 @@ final class NewsDiffEngineTests: XCTestCase {
         XCTAssertEqual(parsed.brand, "HUB News")
         XCTAssertEqual(parsed.items?.first?.uid, "onl:4800")
     }
+
+    func testScheduleReminderEngineComputesExactMorningAndAfternoonOffsets() {
+        let morningClass = ClassScheduleItem(
+            id: "cls_m",
+            courseCode: "FIN101",
+            courseName: "Tài chính doanh nghiệp",
+            dayOfWeek: 2, // Thứ 2 (2027-02-15)
+            dayLabel: "Thứ 2",
+            session: "morning",
+            sessionLabel: "Ca Sáng",
+            startHour: 7,
+            startMinute: 0,
+            timeLabel: "07:00",
+            room: "A005",
+            campus: "TĐ",
+            startDate: "2027-02-15",
+            endDate: "2027-02-28",
+            excludedDates: ["2027-02-22"]
+        )
+        let afternoonClass = ClassScheduleItem(
+            id: "cls_a",
+            courseCode: "ACC202",
+            courseName: "Kế toán quản trị",
+            dayOfWeek: 3, // Thứ 3 (2027-02-16)
+            dayLabel: "Thứ 3",
+            session: "afternoon",
+            sessionLabel: "Ca Chiều",
+            startHour: 13,
+            startMinute: 0,
+            timeLabel: "13:00",
+            room: "B201",
+            campus: "TĐ",
+            startDate: "2027-02-15",
+            endDate: "2027-02-20"
+        )
+
+        var comps = DateComponents()
+        comps.calendar = ScheduleReminderEngine.vnCalendar
+        comps.timeZone = ScheduleReminderEngine.vnTimeZone
+        comps.year = 2027
+        comps.month = 2
+        comps.day = 14
+        comps.hour = 10
+        comps.minute = 0
+        let now = ScheduleReminderEngine.vnCalendar.date(from: comps)!
+
+        let upcoming = ScheduleReminderEngine.generateUpcoming(
+            classes: [morningClass, afternoonClass],
+            now: now,
+            maxDays: 30,
+            maxCount: 20
+        )
+
+        XCTAssertEqual(upcoming.count, 2)
+        XCTAssertEqual(upcoming[0].dateYmd, "2027-02-15")
+        XCTAssertEqual(upcoming[0].timeLabel, "07:00")
+        XCTAssertEqual(upcoming[0].remind12hLabel, "19:00 · 14/02")
+        XCTAssertEqual(upcoming[0].remind30mLabel, "06:30 · 15/02")
+        XCTAssertEqual(upcoming[0].classStartDate.timeIntervalSince(upcoming[0].remind12hDate), 12 * 3600, accuracy: 1)
+        XCTAssertEqual(upcoming[0].classStartDate.timeIntervalSince(upcoming[0].remind30mDate), 30 * 60, accuracy: 1)
+
+        XCTAssertEqual(upcoming[1].dateYmd, "2027-02-16")
+        XCTAssertEqual(upcoming[1].timeLabel, "13:00")
+        XCTAssertEqual(upcoming[1].remind12hLabel, "01:00 · 16/02")
+        XCTAssertEqual(upcoming[1].remind30mLabel, "12:30 · 16/02")
+    }
+
+    func testParsesScheduleParseResponsePayload() throws {
+        let raw = """
+        {
+          "ok": true,
+          "fileName": "tkb.htm",
+          "count": 1,
+          "morningStart": "07:00",
+          "afternoonStart": "13:00",
+          "classes": [
+            {
+              "id": "cls_1",
+              "courseCode": "MES302",
+              "courseName": "Kinh tế học vi mô",
+              "dayOfWeek": 2,
+              "dayLabel": "Thứ 2",
+              "session": "morning",
+              "sessionLabel": "Ca Sáng",
+              "startHour": 7,
+              "startMinute": 0,
+              "timeLabel": "07:00",
+              "room": "A005",
+              "campus": "TĐ",
+              "startDate": "2027-02-15",
+              "endDate": "2027-04-12",
+              "excludedDates": [],
+              "note": ""
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let parsed = try JSONDecoder().decode(ScheduleParseResponse.self, from: raw)
+        XCTAssertTrue(parsed.ok)
+        XCTAssertEqual(parsed.count, 1)
+        XCTAssertEqual(parsed.morningStart, "07:00")
+        XCTAssertEqual(parsed.afternoonStart, "13:00")
+        XCTAssertEqual(parsed.classes?.first?.room, "A005")
+    }
 }

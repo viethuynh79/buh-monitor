@@ -65,12 +65,12 @@ jobs:
 
           mkdir -p dist/Payload
           cp -R build/Build/Products/Release-iphoneos/HUBNews.app dist/Payload/
-          (cd dist && zip -qr HUB-News-iOS-v1.1.0.ipa Payload)
-          ls -lh dist/HUB-News-iOS-v1.1.0.ipa
+          (cd dist && zip -qr HUB-News-iOS-v1.2.0.ipa Payload)
+          ls -lh dist/HUB-News-iOS-v1.2.0.ipa
 
       - name: Upload iOS IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: HUB-News-iOS-IPA
-          path: ios-app/dist/HUB-News-iOS-v1.1.0.ipa
+          path: ios-app/dist/HUB-News-iOS-v1.2.0.ipa
           retention-days: 30

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -14,15 +15,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import vn.hub.news.data.HubApiClient
 import vn.hub.news.data.HubPreferencesStore
 import vn.hub.news.model.AdminAnnouncement
 import vn.hub.news.model.AppPreferences
 import vn.hub.news.model.ArticleDetail
+import vn.hub.news.model.ClassScheduleItem
 import vn.hub.news.model.HubCatalog
 import vn.hub.news.model.NewsDiffEngine
 import vn.hub.news.model.NewsItem
 import vn.hub.news.model.PortalHealth
+import vn.hub.news.model.ScheduleOccurrence
+import vn.hub.news.model.ScheduleReminderEngine
 import vn.hub.news.model.SourceMeta
 import vn.hub.news.model.ThemeMode
 import vn.hub.news.model.TimeFilter
@@ -30,6 +35,7 @@ import vn.hub.news.model.prettyAttachmentName
 import vn.hub.news.model.stripVietnameseAccents
 import vn.hub.news.notify.HubNotificationManager
 import vn.hub.news.notify.HubSyncCoordinator
+import vn.hub.news.notify.ScheduleAlarmScheduler
 
 data class DetailSheetState(
     val open: Boolean = false,
@@ -67,6 +73,13 @@ data class HubUiState(
     val prefs: AppPreferences = AppPreferences(),
     val hasNotificationPermission: Boolean = true,
     val detailSheet: DetailSheetState = DetailSheetState(),
+    val scheduleClasses: List<ClassScheduleItem> = emptyList(),
+    val upcomingClasses: List<ScheduleOccurrence> = emptyList(),
+    val scheduleFileName: String = "",
+    val scheduleRemindersEnabled: Boolean = true,
+    val armedAlarmsCount: Int = 0,
+    val isImportingSchedule: Boolean = false,
+    val requestedTab: Int? = null,
 )
 
 class HubViewModel(application: Application) : AndroidViewModel(application) {
@@ -155,6 +168,15 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val bookmarkIds = bookmarks.map { it.uid }.toSet()
         val unread = store.getUnreadUids()
         val hasPerm = HubNotificationManager.hasNotificationPermission(appContext)
+        val scheduleClasses = store.getScheduleClasses()
+        val scheduleFileName = store.getScheduleFileName()
+        val scheduleEnabled = store.isScheduleRemindersEnabled()
+        val upcoming = ScheduleReminderEngine.generateUpcoming(scheduleClasses)
+        val armedCount = if (scheduleEnabled && scheduleClasses.isNotEmpty()) {
+            ScheduleAlarmScheduler.rescheduleAll(appContext)
+        } else {
+            0
+        }
 
         if (cached != null) {
             rebuildSearchIndex(cached.items)
@@ -179,6 +201,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                     unreadUids = unread,
                     prefs = prefs,
                     hasNotificationPermission = hasPerm,
+                    scheduleClasses = scheduleClasses,
+                    upcomingClasses = upcoming,
+                    scheduleFileName = scheduleFileName,
+                    scheduleRemindersEnabled = scheduleEnabled,
+                    armedAlarmsCount = armedCount,
                 )
             }
         } else {
@@ -189,6 +216,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                     unreadUids = unread,
                     prefs = prefs,
                     hasNotificationPermission = hasPerm,
+                    scheduleClasses = scheduleClasses,
+                    upcomingClasses = upcoming,
+                    scheduleFileName = scheduleFileName,
+                    scheduleRemindersEnabled = scheduleEnabled,
+                    armedAlarmsCount = armedCount,
                 )
             }
         }
@@ -651,5 +683,187 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
 
     fun consumeSnackbar() {
         _uiState.update { it.copy(snackbarMessage = "") }
+    }
+
+    fun requestSelectTab(tab: Int) {
+        _uiState.update { it.copy(requestedTab = tab.coerceIn(0, 4)) }
+    }
+
+    fun consumeRequestedTab() {
+        _uiState.update { it.copy(requestedTab = null) }
+    }
+
+    fun importScheduleFromUri(uri: Uri) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isImportingSchedule = true) }
+            try {
+                val (fileName, htmlText) = withContext(Dispatchers.IO) {
+                    val resolvedName = resolveDisplayName(uri)
+                    val bytes = appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                        stream.readBytes()
+                    } ?: throw IllegalStateException("Không đọc được file lịch học từ máy")
+                    if (bytes.isEmpty()) throw IllegalStateException("File lịch học đang trống")
+                    if (bytes.size > 2 * 1024 * 1024) {
+                        throw IllegalStateException("File quá lớn (tối đa 2MB)")
+                    }
+                    resolvedName to bytes.toString(Charsets.UTF_8)
+                }
+
+                val parsed = api.parseScheduleHtml(html = htmlText, fileName = fileName)
+                val classes = parsed.classes
+                if (classes.isEmpty()) {
+                    throw IllegalStateException("Không nhận diện được môn học nào trong file $fileName")
+                }
+
+                store.saveScheduleClasses(classes, fileName)
+                store.setScheduleRemindersEnabled(true)
+                val upcoming = ScheduleReminderEngine.generateUpcoming(classes)
+                val armed = ScheduleAlarmScheduler.rescheduleAll(appContext)
+
+                _uiState.update {
+                    it.copy(
+                        isImportingSchedule = false,
+                        scheduleClasses = classes,
+                        upcomingClasses = upcoming,
+                        scheduleFileName = fileName,
+                        scheduleRemindersEnabled = true,
+                        armedAlarmsCount = armed,
+                        snackbarMessage = "Đã nhập ${classes.size} môn học · Hẹn $armed lịch nhắc (12h & 30p)",
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isImportingSchedule = false,
+                        snackbarMessage = e.message ?: "Không thể đọc file lịch học .htm",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun resolveDisplayName(uri: Uri): String {
+        return try {
+            appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) cursor.getString(idx) else null
+                    } else {
+                        null
+                    }
+                }
+                ?.takeIf { it.isNotBlank() }
+                ?: uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null }
+                ?: "lich-hoc.htm"
+        } catch (_: Exception) {
+            "lich-hoc.htm"
+        }
+    }
+
+    fun addManualClass(
+        courseName: String,
+        courseCode: String,
+        dayOfWeek: Int,
+        session: String,
+        room: String,
+        campus: String,
+        note: String,
+    ) {
+        val cleanName = courseName.trim()
+        if (cleanName.isBlank()) {
+            _uiState.update { it.copy(snackbarMessage = "Vui lòng nhập tên môn học") }
+            return
+        }
+        val item = ScheduleReminderEngine.buildManualClass(
+            courseName = cleanName,
+            courseCode = courseCode,
+            dayOfWeek = dayOfWeek,
+            session = session,
+            room = room,
+            campus = campus,
+            note = note,
+        )
+        val updated = (_uiState.value.scheduleClasses + item)
+            .sortedWith(compareBy<ClassScheduleItem> { it.dayOfWeek }.thenBy { it.startHour }.thenBy { it.courseName })
+        val currentName = _uiState.value.scheduleFileName.ifBlank { "Lịch học cá nhân" }
+        store.saveScheduleClasses(updated, currentName)
+        val upcoming = ScheduleReminderEngine.generateUpcoming(updated)
+        val armed = ScheduleAlarmScheduler.rescheduleAll(appContext)
+        _uiState.update {
+            it.copy(
+                scheduleClasses = updated,
+                upcomingClasses = upcoming,
+                scheduleFileName = currentName,
+                armedAlarmsCount = armed,
+                snackbarMessage = "Đã thêm môn $cleanName (${item.timeLabel}) · Hẹn $armed lịch nhắc",
+            )
+        }
+    }
+
+    fun deleteScheduleClass(classId: String) {
+        val updated = _uiState.value.scheduleClasses.filterNot { it.id == classId }
+        val fileName = if (updated.isEmpty()) "" else _uiState.value.scheduleFileName
+        if (updated.isEmpty()) {
+            store.clearSchedule()
+        } else {
+            store.saveScheduleClasses(updated, fileName)
+        }
+        val upcoming = ScheduleReminderEngine.generateUpcoming(updated)
+        val armed = ScheduleAlarmScheduler.rescheduleAll(appContext)
+        _uiState.update {
+            it.copy(
+                scheduleClasses = updated,
+                upcomingClasses = upcoming,
+                scheduleFileName = fileName,
+                armedAlarmsCount = armed,
+                snackbarMessage = "Đã xóa môn học khỏi lịch cá nhân",
+            )
+        }
+    }
+
+    fun clearSchedule() {
+        store.clearSchedule()
+        ScheduleAlarmScheduler.rescheduleAll(appContext)
+        _uiState.update {
+            it.copy(
+                scheduleClasses = emptyList(),
+                upcomingClasses = emptyList(),
+                scheduleFileName = "",
+                armedAlarmsCount = 0,
+                snackbarMessage = "Đã xóa toàn bộ lịch học và hủy lịch nhắc cá nhân",
+            )
+        }
+    }
+
+    fun setScheduleRemindersEnabled(enabled: Boolean) {
+        store.setScheduleRemindersEnabled(enabled)
+        val armed = ScheduleAlarmScheduler.rescheduleAll(appContext)
+        _uiState.update {
+            it.copy(
+                scheduleRemindersEnabled = enabled,
+                armedAlarmsCount = armed,
+                snackbarMessage = if (enabled) {
+                    "Đã bật nhắc lịch học trước 12 tiếng và 30 phút ($armed lịch hẹn)"
+                } else {
+                    "Đã tạm tắt nhắc lịch học cá nhân"
+                },
+            )
+        }
+    }
+
+    fun sendTestClassReminder() {
+        val nextOcc = _uiState.value.upcomingClasses.firstOrNull()
+        val ok = HubNotificationManager.notifyTestClassReminder(appContext, nextOcc)
+        _uiState.update {
+            it.copy(
+                hasNotificationPermission = HubNotificationManager.hasNotificationPermission(appContext),
+                snackbarMessage = if (ok) {
+                    "Đã gửi thử thông báo nhắc giờ vào lớp lên thanh trạng thái"
+                } else {
+                    "Vui lòng cấp quyền Thông báo trước khi thử nhắc lịch"
+                },
+            )
+        }
     }
 }

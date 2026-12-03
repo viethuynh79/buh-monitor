@@ -45,6 +45,14 @@ final class HubViewModel: ObservableObject {
     @Published var activeDetail: ArticleDetail?
     @Published var detailError: String = ""
 
+    // Personal class schedule & 12h / 30m local reminders
+    @Published var scheduleClasses: [ClassScheduleItem] = []
+    @Published var upcomingClasses: [ScheduleOccurrence] = []
+    @Published var scheduleFileName: String = ""
+    @Published var scheduleRemindersEnabled: Bool = true
+    @Published var armedRemindersCount: Int = 0
+    @Published var isImportingSchedule: Bool = false
+
     private let api = HubApiClient.shared
     private let store = HubPreferencesStore.shared
     private let notifier = HubNotificationService.shared
@@ -114,6 +122,16 @@ final class HubViewModel: ObservableObject {
         bookmarks = store.getBookmarks()
         bookmarkedUids = Set(bookmarks.map(\.uid))
         unreadUids = store.getUnreadUids()
+
+        scheduleClasses = store.getScheduleClasses()
+        scheduleFileName = store.getScheduleFileName()
+        scheduleRemindersEnabled = store.isScheduleRemindersEnabled()
+        upcomingClasses = ScheduleReminderEngine.generateUpcoming(classes: scheduleClasses)
+        if scheduleRemindersEnabled && !scheduleClasses.isEmpty {
+            Task {
+                armedRemindersCount = await notifier.rescheduleClassReminders()
+            }
+        }
 
         if let cached = store.loadCachedFeed() {
             let items = cached.items ?? []
@@ -439,6 +457,165 @@ final class HubViewModel: ObservableObject {
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.25)) {
                 toastMessage = ""
+            }
+        }
+    }
+
+    // MARK: - Personal Class Schedule (.htm import + 12h & 30m Reminders)
+
+    func refreshScheduleOnActive() async {
+        upcomingClasses = ScheduleReminderEngine.generateUpcoming(classes: scheduleClasses)
+        if scheduleRemindersEnabled && !scheduleClasses.isEmpty {
+            armedRemindersCount = await notifier.rescheduleClassReminders()
+        } else {
+            armedRemindersCount = 0
+        }
+    }
+
+    func importSchedule(from url: URL) {
+        guard !isImportingSchedule else { return }
+        HubHaptics.light()
+        isImportingSchedule = true
+
+        Task {
+            do {
+                let (fileName, htmlText): (String, String) = try await Task.detached(priority: .userInitiated) {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer {
+                        if scoped { url.stopAccessingSecurityScopedResource() }
+                    }
+                    let data = try Data(contentsOf: url)
+                    if data.isEmpty {
+                        throw HubApiError.serverError("File lịch học đang trống")
+                    }
+                    if data.count > 2 * 1024 * 1024 {
+                        throw HubApiError.serverError("File quá lớn (tối đa 2MB)")
+                    }
+                    let text = String(data: data, encoding: .utf8)
+                        ?? String(data: data, encoding: .isoLatin1)
+                        ?? ""
+                    guard !text.isEmpty else {
+                        throw HubApiError.serverError("Không đọc được nội dung văn bản từ file này")
+                    }
+                    let name = url.lastPathComponent.isEmpty ? "lich-hoc.htm" : url.lastPathComponent
+                    return (name, text)
+                }.value
+
+                let parsed = try await api.parseScheduleHtml(html: htmlText, fileName: fileName)
+                let classes = parsed.classes ?? []
+                guard !classes.isEmpty else {
+                    throw HubApiError.serverError("Không nhận diện được môn học nào trong file \(fileName)")
+                }
+
+                store.saveScheduleClasses(classes, fileName: fileName)
+                store.setScheduleRemindersEnabled(true)
+                scheduleClasses = classes
+                scheduleFileName = fileName
+                scheduleRemindersEnabled = true
+                upcomingClasses = ScheduleReminderEngine.generateUpcoming(classes: classes)
+                armedRemindersCount = await notifier.rescheduleClassReminders()
+                isImportingSchedule = false
+                HubHaptics.success()
+                showToast("Đã nhập \(classes.count) môn học · Hẹn \(armedRemindersCount) lịch nhắc (12h & 30p)")
+            } catch {
+                isImportingSchedule = false
+                showToast(error.localizedDescription)
+            }
+        }
+    }
+
+    func addManualClass(
+        courseName: String,
+        courseCode: String,
+        dayOfWeek: Int,
+        session: String,
+        room: String,
+        campus: String,
+        note: String
+    ) {
+        let cleanName = courseName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty else {
+            showToast("Vui lòng nhập tên môn học")
+            return
+        }
+        HubHaptics.light()
+        let item = ScheduleReminderEngine.buildManualClass(
+            courseName: cleanName,
+            courseCode: courseCode,
+            dayOfWeek: dayOfWeek,
+            session: session,
+            room: room,
+            campus: campus,
+            note: note
+        )
+        let updated = (scheduleClasses + [item]).sorted { lhs, rhs in
+            if lhs.dayOfWeek != rhs.dayOfWeek { return lhs.dayOfWeek < rhs.dayOfWeek }
+            if lhs.startHour != rhs.startHour { return lhs.startHour < rhs.startHour }
+            return lhs.courseName < rhs.courseName
+        }
+        let currentName = scheduleFileName.isEmpty ? "Lịch học cá nhân" : scheduleFileName
+        store.saveScheduleClasses(updated, fileName: currentName)
+        scheduleClasses = updated
+        scheduleFileName = currentName
+        upcomingClasses = ScheduleReminderEngine.generateUpcoming(classes: updated)
+        Task {
+            armedRemindersCount = await notifier.rescheduleClassReminders()
+            HubHaptics.success()
+            showToast("Đã thêm môn \(cleanName) (\(item.timeLabel)) · Hẹn \(armedRemindersCount) lịch nhắc")
+        }
+    }
+
+    func deleteScheduleClass(id: String) {
+        HubHaptics.light()
+        let updated = scheduleClasses.filter { $0.id != id }
+        if updated.isEmpty {
+            store.clearSchedule()
+            scheduleFileName = ""
+        } else {
+            store.saveScheduleClasses(updated, fileName: scheduleFileName)
+        }
+        scheduleClasses = updated
+        upcomingClasses = ScheduleReminderEngine.generateUpcoming(classes: updated)
+        Task {
+            armedRemindersCount = await notifier.rescheduleClassReminders()
+            showToast("Đã xóa môn học khỏi lịch cá nhân")
+        }
+    }
+
+    func clearSchedule() {
+        HubHaptics.light()
+        store.clearSchedule()
+        scheduleClasses = []
+        upcomingClasses = []
+        scheduleFileName = ""
+        Task {
+            armedRemindersCount = await notifier.rescheduleClassReminders()
+            showToast("Đã xóa toàn bộ lịch học và hủy lịch nhắc cá nhân")
+        }
+    }
+
+    func setScheduleRemindersEnabled(_ enabled: Bool) {
+        HubHaptics.light()
+        store.setScheduleRemindersEnabled(enabled)
+        scheduleRemindersEnabled = enabled
+        Task {
+            armedRemindersCount = await notifier.rescheduleClassReminders()
+            showToast(enabled
+                ? "Đã bật nhắc lịch học trước 12 tiếng và 30 phút (\(armedRemindersCount) lịch hẹn)"
+                : "Đã tạm tắt nhắc lịch học cá nhân")
+        }
+    }
+
+    func sendTestClassReminder() {
+        HubHaptics.light()
+        Task {
+            let ok = await notifier.sendTestClassReminder(nextOcc: upcomingClasses.first)
+            await refreshNotificationPermission()
+            if ok {
+                HubHaptics.success()
+                showToast("Đã gửi thử nhắc giờ vào lớp (hiển thị sau 1 giây)")
+            } else {
+                showToast("Vui lòng cấp quyền Thông báo trước khi thử nhắc lịch")
             }
         }
     }

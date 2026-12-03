@@ -23,6 +23,13 @@ struct HubNewsRootView: View {
                     .badge(viewModel.unreadUids.count)
                     .tag(0)
 
+                ScheduleTabView(viewModel: viewModel)
+                    .tabItem {
+                        Label("Lịch học", systemImage: "calendar.badge.clock")
+                    }
+                    .badge(viewModel.scheduleClasses.count)
+                    .tag(1)
+
                 PortalsTabView(
                     viewModel: viewModel,
                     onSelectPortal: { key in
@@ -34,14 +41,14 @@ struct HubNewsRootView: View {
                 .tabItem {
                     Label("Cổng HUB", systemImage: "building.columns.fill")
                 }
-                .tag(1)
+                .tag(2)
 
                 BookmarksTabView(viewModel: viewModel)
                     .tabItem {
                         Label("Đã lưu", systemImage: "bookmark.fill")
                     }
                     .badge(viewModel.bookmarks.count)
-                    .tag(2)
+                    .tag(3)
 
                 SettingsTabView(
                     viewModel: viewModel,
@@ -50,7 +57,7 @@ struct HubNewsRootView: View {
                 .tabItem {
                     Label("Cài đặt", systemImage: viewModel.prefs.notificationsEnabled ? "bell.badge.fill" : "gearshape.fill")
                 }
-                .tag(3)
+                .tag(4)
             }
             .tint(HubPalette.adaptivePrimary)
 
@@ -96,6 +103,9 @@ struct HubNewsRootView: View {
                 fallbackSource: info["sourceName"] as? String ?? ""
             )
         }
+        .onReceive(NotificationCenter.default.publisher(for: .hubOpenScheduleTab)) { _ in
+            selectedTab = 1
+        }
     }
 
     private func openInAppBrowser(_ urlString: String) {
@@ -110,7 +120,7 @@ struct HubNewsRootView: View {
 
 // MARK: - Signature HUB Navigation Header (HUB Navy + Official HUB Logo + 3pt Crimson Red Bar)
 
-private struct HubHeaderChrome: ViewModifier {
+struct HubHeaderChrome: ViewModifier {
     let subtitle: String
     let fetchedAt: String
     let online: Bool
@@ -168,7 +178,7 @@ private struct HubHeaderChrome: ViewModifier {
     }
 }
 
-private extension View {
+extension View {
     func hubHeader(subtitle: String, fetchedAt: String, online: Bool) -> some View {
         modifier(HubHeaderChrome(subtitle: subtitle, fetchedAt: fetchedAt, online: online))
     }
@@ -1100,7 +1110,7 @@ private struct SettingsTabView: View {
                                 )
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("HUB News · v1.1.0 (iOS)")
+                                Text("HUB News · v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0") (iOS)")
                                     .font(.subheadline.weight(.bold))
                                     .foregroundColor(HubPalette.adaptivePrimary)
                                 Text("Tác giả: \(HubCatalog.authorName)")

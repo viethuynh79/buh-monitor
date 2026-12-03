@@ -68,6 +68,7 @@ object HubSyncCoordinator {
                 HubNotificationManager.notifyNewsItem(context, item)
             }
         }
+        ScheduleAlarmScheduler.rescheduleAll(context)
         return totalNew
     }
 

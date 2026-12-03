@@ -440,3 +440,332 @@ enum NewsDiffEngine {
         }
     }
 }
+
+// MARK: - Personal Class Schedule & 12h / 30m Reminder Engine
+
+struct ClassScheduleItem: Codable, Identifiable, Equatable {
+    var id: String
+    var courseCode: String
+    var courseName: String
+    var dayOfWeek: Int       // 2..8 (2=Thứ 2 .. 7=Thứ 7, 8=Chủ nhật)
+    var dayLabel: String
+    var session: String      // "morning" | "afternoon" | "evening"
+    var sessionLabel: String
+    var startHour: Int
+    var startMinute: Int
+    var timeLabel: String
+    var room: String
+    var campus: String
+    var startDate: String    // "YYYY-MM-DD" or ""
+    var endDate: String      // "YYYY-MM-DD" or ""
+    var excludedDates: [String]
+    var note: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, courseCode, courseName, dayOfWeek, dayLabel
+        case session, sessionLabel, startHour, startMinute, timeLabel
+        case room, campus, startDate, endDate, excludedDates, note
+    }
+
+    init(
+        id: String = UUID().uuidString,
+        courseCode: String = "",
+        courseName: String = "",
+        dayOfWeek: Int = 2,
+        dayLabel: String = "Thứ 2",
+        session: String = "morning",
+        sessionLabel: String = "Ca Sáng",
+        startHour: Int = 7,
+        startMinute: Int = 0,
+        timeLabel: String = "07:00",
+        room: String = "",
+        campus: String = "",
+        startDate: String = "",
+        endDate: String = "",
+        excludedDates: [String] = [],
+        note: String = ""
+    ) {
+        self.id = id
+        self.courseCode = courseCode
+        self.courseName = courseName
+        self.dayOfWeek = dayOfWeek
+        self.dayLabel = dayLabel
+        self.session = session
+        self.sessionLabel = sessionLabel
+        self.startHour = startHour
+        self.startMinute = startMinute
+        self.timeLabel = timeLabel
+        self.room = room
+        self.campus = campus
+        self.startDate = startDate
+        self.endDate = endDate
+        self.excludedDates = excludedDates
+        self.note = note
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString
+        courseCode = (try? c.decode(String.self, forKey: .courseCode)) ?? ""
+        courseName = (try? c.decode(String.self, forKey: .courseName)) ?? ""
+        dayOfWeek = (try? c.decode(Int.self, forKey: .dayOfWeek)) ?? 2
+        dayLabel = (try? c.decode(String.self, forKey: .dayLabel)) ?? ScheduleReminderEngine.dayLabel(for: dayOfWeek)
+        session = (try? c.decode(String.self, forKey: .session)) ?? "morning"
+        sessionLabel = (try? c.decode(String.self, forKey: .sessionLabel)) ?? (session == "afternoon" ? "Ca Chiều" : (session == "evening" ? "Ca Tối" : "Ca Sáng"))
+        let defaultHour = session == "afternoon" ? 13 : (session == "evening" ? 18 : 7)
+        startHour = (try? c.decode(Int.self, forKey: .startHour)) ?? defaultHour
+        startMinute = (try? c.decode(Int.self, forKey: .startMinute)) ?? 0
+        timeLabel = (try? c.decode(String.self, forKey: .timeLabel)) ?? String(format: "%02d:%02d", startHour, startMinute)
+        room = (try? c.decode(String.self, forKey: .room)) ?? ""
+        campus = (try? c.decode(String.self, forKey: .campus)) ?? ""
+        startDate = (try? c.decode(String.self, forKey: .startDate)) ?? ""
+        endDate = (try? c.decode(String.self, forKey: .endDate)) ?? ""
+        excludedDates = (try? c.decode([String].self, forKey: .excludedDates)) ?? []
+        note = (try? c.decode(String.self, forKey: .note)) ?? ""
+    }
+}
+
+struct ScheduleOccurrence: Identifiable, Equatable {
+    let key: String
+    let classId: String
+    let courseCode: String
+    let courseName: String
+    let dateYmd: String
+    let dateLabel: String
+    let dayLabel: String
+    let session: String
+    let sessionLabel: String
+    let timeLabel: String
+    let room: String
+    let campus: String
+    let note: String
+    let classStartDate: Date
+    let remind12hDate: Date
+    let remind30mDate: Date
+    let remind12hLabel: String
+    let remind30mLabel: String
+
+    var id: String { key }
+}
+
+struct ScheduleParseResponse: Codable {
+    var ok: Bool
+    var error: String?
+    var fileName: String?
+    var count: Int?
+    var morningStart: String?
+    var afternoonStart: String?
+    var classes: [ClassScheduleItem]?
+}
+
+enum ScheduleReminderEngine {
+    static let morningHour = 7
+    static let afternoonHour = 13
+    static let eveningHour = 18
+    static let remind12hInterval: TimeInterval = 12 * 3600
+    static let remind30mInterval: TimeInterval = 30 * 60
+
+    static var vnTimeZone: TimeZone {
+        TimeZone(identifier: "Asia/Ho_Chi_Minh") ?? TimeZone(secondsFromGMT: 7 * 3600)!
+    }
+
+    static var vnCalendar: Calendar {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = vnTimeZone
+        return cal
+    }
+
+    static func dayLabel(for dayOfWeek: Int) -> String {
+        switch dayOfWeek {
+        case 2: return "Thứ 2"
+        case 3: return "Thứ 3"
+        case 4: return "Thứ 4"
+        case 5: return "Thứ 5"
+        case 6: return "Thứ 6"
+        case 7: return "Thứ 7"
+        case 8: return "Chủ nhật"
+        default: return "Thứ 2"
+        }
+    }
+
+    static func vnDayOfWeek(from appleWeekday: Int) -> Int {
+        // Gregorian Calendar: Sunday = 1, Monday = 2 .. Saturday = 7
+        return appleWeekday == 1 ? 8 : appleWeekday
+    }
+
+    static func buildManualClass(
+        courseName: String,
+        courseCode: String = "",
+        dayOfWeek: Int = 2,
+        session: String = "morning",
+        room: String = "",
+        campus: String = "",
+        startDate: String = "",
+        endDate: String = "",
+        note: String = ""
+    ) -> ClassScheduleItem {
+        let cleanSession: String
+        let hour: Int
+        let sessLabel: String
+        switch session {
+        case "afternoon":
+            cleanSession = "afternoon"
+            hour = afternoonHour
+            sessLabel = "Ca Chiều"
+        case "evening":
+            cleanSession = "evening"
+            hour = eveningHour
+            sessLabel = "Ca Tối"
+        default:
+            cleanSession = "morning"
+            hour = morningHour
+            sessLabel = "Ca Sáng"
+        }
+        let safeDow = min(max(dayOfWeek, 2), 8)
+        return ClassScheduleItem(
+            id: "manual_\(Int(Date().timeIntervalSince1970))_\(Int.random(in: 100...999))",
+            courseCode: courseCode.trimmingCharacters(in: .whitespacesAndNewlines),
+            courseName: courseName.trimmingCharacters(in: .whitespacesAndNewlines),
+            dayOfWeek: safeDow,
+            dayLabel: dayLabel(for: safeDow),
+            session: cleanSession,
+            sessionLabel: sessLabel,
+            startHour: hour,
+            startMinute: 0,
+            timeLabel: String(format: "%02d:00", hour),
+            room: room.trimmingCharacters(in: .whitespacesAndNewlines),
+            campus: campus.trimmingCharacters(in: .whitespacesAndNewlines),
+            startDate: startDate.trimmingCharacters(in: .whitespacesAndNewlines),
+            endDate: endDate.trimmingCharacters(in: .whitespacesAndNewlines),
+            excludedDates: [],
+            note: note.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+    }
+
+    static func generateUpcoming(
+        classes: [ClassScheduleItem],
+        now: Date = Date(),
+        maxDays: Int = 210,
+        maxCount: Int = 60
+    ) -> [ScheduleOccurrence] {
+        guard !classes.isEmpty else { return [] }
+        let cal = vnCalendar
+        let tz = vnTimeZone
+
+        let ymdFmt = DateFormatter()
+        ymdFmt.calendar = cal
+        ymdFmt.timeZone = tz
+        ymdFmt.locale = Locale(identifier: "en_US_POSIX")
+        ymdFmt.dateFormat = "yyyy-MM-dd"
+
+        let dmYFmt = DateFormatter()
+        dmYFmt.calendar = cal
+        dmYFmt.timeZone = tz
+        dmYFmt.locale = Locale(identifier: "vi_VN")
+        dmYFmt.dateFormat = "dd/MM/yyyy"
+
+        let hmDmFmt = DateFormatter()
+        hmDmFmt.calendar = cal
+        hmDmFmt.timeZone = tz
+        hmDmFmt.locale = Locale(identifier: "vi_VN")
+        hmDmFmt.dateFormat = "HH:mm · dd/MM"
+
+        let todayStart = cal.startOfDay(for: now)
+        var out: [ScheduleOccurrence] = []
+
+        for offset in 0...maxDays {
+            guard let dayDate = cal.date(byAdding: .day, value: offset, to: todayStart) else { continue }
+            let dayComps = cal.dateComponents([.year, .month, .day, .weekday], from: dayDate)
+            guard let appleWd = dayComps.weekday else { continue }
+            let vnDow = vnDayOfWeek(from: appleWd)
+            let ymd = ymdFmt.string(from: dayDate)
+            let dateLabel = dmYFmt.string(from: dayDate)
+
+            for cls in classes {
+                if cls.dayOfWeek != vnDow { continue }
+                if !cls.startDate.isEmpty && ymd < cls.startDate { continue }
+                if !cls.endDate.isEmpty && ymd > cls.endDate { continue }
+                if cls.excludedDates.contains(ymd) { continue }
+
+                let hour: Int
+                if (0...23).contains(cls.startHour) {
+                    hour = cls.startHour
+                } else if cls.session == "afternoon" {
+                    hour = afternoonHour
+                } else if cls.session == "evening" {
+                    hour = eveningHour
+                } else {
+                    hour = morningHour
+                }
+                let minute = min(max(cls.startMinute, 0), 59)
+
+                var startComps = DateComponents()
+                startComps.calendar = cal
+                startComps.timeZone = tz
+                startComps.year = dayComps.year
+                startComps.month = dayComps.month
+                startComps.day = dayComps.day
+                startComps.hour = hour
+                startComps.minute = minute
+                startComps.second = 0
+
+                guard let classStartDate = cal.date(from: startComps), classStartDate > now else {
+                    continue
+                }
+
+                let r12Date = classStartDate.addingTimeInterval(-remind12hInterval)
+                let r30Date = classStartDate.addingTimeInterval(-remind30mInterval)
+                let timeLabel = cls.timeLabel.isEmpty ? String(format: "%02d:%02d", hour, minute) : cls.timeLabel
+                let sessLabel = cls.sessionLabel.isEmpty
+                    ? (cls.session == "afternoon" ? "Ca Chiều" : (cls.session == "evening" ? "Ca Tối" : "Ca Sáng"))
+                    : cls.sessionLabel
+
+                out.append(
+                    ScheduleOccurrence(
+                        key: "\(cls.id)_\(ymd)",
+                        classId: cls.id,
+                        courseCode: cls.courseCode,
+                        courseName: cls.courseName,
+                        dateYmd: ymd,
+                        dateLabel: dateLabel,
+                        dayLabel: cls.dayLabel.isEmpty ? dayLabel(for: vnDow) : cls.dayLabel,
+                        session: cls.session,
+                        sessionLabel: sessLabel,
+                        timeLabel: timeLabel,
+                        room: cls.room,
+                        campus: cls.campus,
+                        note: cls.note,
+                        classStartDate: classStartDate,
+                        remind12hDate: r12Date,
+                        remind30mDate: r30Date,
+                        remind12hLabel: hmDmFmt.string(from: r12Date),
+                        remind30mLabel: hmDmFmt.string(from: r30Date)
+                    )
+                )
+            }
+            if out.count >= maxCount * 2 { break }
+        }
+
+        out.sort { lhs, rhs in
+            if lhs.classStartDate != rhs.classStartDate {
+                return lhs.classStartDate < rhs.classStartDate
+            }
+            return lhs.courseName < rhs.courseName
+        }
+        return Array(out.prefix(maxCount))
+    }
+
+    static func formatCountdown(to target: Date, from now: Date = Date()) -> String {
+        let diffMin = max(1, Int(target.timeIntervalSince(now) / 60))
+        let days = diffMin / (24 * 60)
+        let hours = (diffMin % (24 * 60)) / 60
+        let mins = diffMin % 60
+        if days > 0 {
+            return hours > 0 ? "Còn \(days) ngày \(hours) giờ" : "Còn \(days) ngày"
+        }
+        if hours > 0 {
+            return mins > 0 ? "Còn \(hours) giờ \(mins) phút" : "Còn \(hours) giờ"
+        }
+        return "Còn \(mins) phút"
+    }
+}

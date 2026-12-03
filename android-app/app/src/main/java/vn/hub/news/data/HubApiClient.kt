@@ -2,17 +2,27 @@ package vn.hub.news.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import vn.hub.news.BuildConfig
 import vn.hub.news.model.ArticleDetail
 import vn.hub.news.model.ArticleDetailResponse
 import vn.hub.news.model.NewsFeedResponse
+import vn.hub.news.model.ScheduleParseResponse
 import vn.hub.news.model.StatusResponse
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+
+@Serializable
+private data class ScheduleParseRequest(
+    val html: String,
+    val fileName: String,
+)
 
 class HubApiClient(
     private val baseUrl: String = BuildConfig.API_BASE_URL,
@@ -81,6 +91,36 @@ class HubApiClient(
             throw IOException("Không thể kiểm tra trạng thái 7 cổng HUB")
         }
         parsed
+    }
+
+    suspend fun parseScheduleHtml(
+        html: String,
+        fileName: String,
+    ): ScheduleParseResponse = withContext(Dispatchers.IO) {
+        val payload = json.encodeToString(
+            ScheduleParseRequest.serializer(),
+            ScheduleParseRequest(html = html, fileName = fileName),
+        )
+        val reqBody = payload.toRequestBody("application/json; charset=utf-8".toMediaType())
+        val req = Request.Builder()
+            .url("$baseUrl/api/schedule/parse")
+            .post(reqBody)
+            .header("Accept", "application/json")
+            .header("User-Agent", "HUBNewsAndroid/${BuildConfig.VERSION_NAME}")
+            .build()
+
+        client.newCall(req).execute().use { resp ->
+            val raw = resp.body?.string() ?: throw IOException("Phản hồi rỗng từ máy chủ")
+            val parsed = try {
+                json.decodeFromString(ScheduleParseResponse.serializer(), raw)
+            } catch (_: Exception) {
+                throw IOException("Không đọc được kết quả phân tích lịch học (HTTP ${resp.code})")
+            }
+            if (!resp.isSuccessful || !parsed.ok) {
+                throw IOException(parsed.error.ifBlank { "Không tìm thấy môn học hợp lệ trong file .htm này" })
+            }
+            parsed
+        }
     }
 
     private fun executeGet(url: String): String {

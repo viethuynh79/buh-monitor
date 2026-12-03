@@ -24,7 +24,10 @@ struct HUBNewsApp: App {
                     switch newPhase {
                     case .active:
                         HubNotificationService.shared.clearAppBadge()
-                        Task { await viewModel.refreshNotificationPermission() }
+                        Task {
+                            await viewModel.refreshNotificationPermission()
+                            await viewModel.refreshScheduleOnActive()
+                        }
                     case .background:
                         HubNotificationService.shared.scheduleNextBackgroundRefresh()
                     default:

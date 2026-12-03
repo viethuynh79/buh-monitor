@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import vn.hub.news.model.AppPreferences
+import vn.hub.news.model.ClassScheduleItem
 import vn.hub.news.model.NewsFeedResponse
 import vn.hub.news.model.NewsItem
 import vn.hub.news.model.ThemeMode
@@ -139,6 +140,51 @@ class HubPreferencesStore(context: Context) {
         return capped
     }
 
+    fun getScheduleClasses(): List<ClassScheduleItem> {
+        val raw = prefs.getString(KEY_SCHEDULE_CLASSES, null) ?: return emptyList()
+        return try {
+            json.decodeFromString(ListSerializer(ClassScheduleItem.serializer()), raw)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveScheduleClasses(classes: List<ClassScheduleItem>, fileName: String? = null) {
+        try {
+            val encoded = json.encodeToString(ListSerializer(ClassScheduleItem.serializer()), classes)
+            val editor = prefs.edit().putString(KEY_SCHEDULE_CLASSES, encoded)
+            if (fileName != null) {
+                editor.putString(KEY_SCHEDULE_FILE_NAME, fileName)
+            }
+            editor.apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    fun getScheduleFileName(): String =
+        prefs.getString(KEY_SCHEDULE_FILE_NAME, "") ?: ""
+
+    fun isScheduleRemindersEnabled(): Boolean =
+        prefs.getBoolean(KEY_SCHEDULE_REMINDERS_ENABLED, true)
+
+    fun setScheduleRemindersEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SCHEDULE_REMINDERS_ENABLED, enabled).apply()
+    }
+
+    fun clearSchedule() {
+        prefs.edit()
+            .remove(KEY_SCHEDULE_CLASSES)
+            .remove(KEY_SCHEDULE_FILE_NAME)
+            .apply()
+    }
+
+    fun getScheduledAlarmCodes(): Set<String> =
+        prefs.getStringSet(KEY_SCHEDULE_ALARM_CODES, emptySet())?.toSet() ?: emptySet()
+
+    fun saveScheduledAlarmCodes(codes: Set<String>) {
+        prefs.edit().putStringSet(KEY_SCHEDULE_ALARM_CODES, codes).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "hub_news_prefs_v1"
         private const val KEY_NOTIFY_ENABLED = "notify_enabled"
@@ -154,5 +200,9 @@ class HubPreferencesStore(context: Context) {
         private const val KEY_BOOKMARKS = "bookmarks_v1"
         private const val KEY_LAST_SYNC_LABEL = "last_sync_label"
         private const val KEY_LAST_SYNC_NEW_COUNT = "last_sync_new_count"
+        private const val KEY_SCHEDULE_CLASSES = "schedule_classes_v1"
+        private const val KEY_SCHEDULE_FILE_NAME = "schedule_file_name_v1"
+        private const val KEY_SCHEDULE_REMINDERS_ENABLED = "schedule_reminders_enabled_v1"
+        private const val KEY_SCHEDULE_ALARM_CODES = "schedule_alarm_codes_v1"
     }
 }
