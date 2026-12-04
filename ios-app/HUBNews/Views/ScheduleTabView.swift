@@ -53,7 +53,7 @@ struct ScheduleTabView: View {
                 .padding(.top, 12)
             }
             .hubHeader(
-                subtitle: "Lịch học cá nhân · Nhắc trước 12h & 30p",
+                subtitle: "Lịch học cá nhân · Nhắc trước 12h & 1h",
                 fetchedAt: viewModel.fetchedAt,
                 online: viewModel.errorMessage.isEmpty
             )
@@ -90,7 +90,7 @@ struct ScheduleTabView: View {
                     viewModel.clearSchedule()
                 }
             } message: {
-                Text("Thao tác này sẽ xóa danh sách môn học đã lưu trên iPhone và hủy toàn bộ lịch nhắc trước 12 tiếng / 30 phút.")
+                Text("Thao tác này sẽ xóa danh sách môn học đã lưu trên iPhone và hủy toàn bộ lịch nhắc trước 12 tiếng / 1 tiếng.")
             }
         }
     }
@@ -104,7 +104,7 @@ struct ScheduleTabView: View {
                 Text("Cần quyền thông báo để nhắc giờ học")
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(HubPalette.primaryText)
-                Text("Cho phép HUB News gửi nhắc lịch trước 12 tiếng và 30 phút.")
+                Text("Cho phép HUB News gửi nhắc lịch trước 12 tiếng và 1 tiếng.")
                     .font(.caption)
                     .foregroundColor(HubPalette.secondaryText)
             }
@@ -143,19 +143,19 @@ struct ScheduleTabView: View {
                     Text(viewModel.scheduleClasses.isEmpty ? "Nhập lịch học .htm của bạn" : "Lịch học cá nhân HUB")
                         .font(.headline.weight(.bold))
                         .foregroundColor(HubPalette.white)
-                    Text("Lưu riêng tư trên máy · Nhắc trước 12h & 30p")
+                    Text("Lưu riêng tư trên máy · Nhắc trước 12h & 1h")
                         .font(.caption)
                         .foregroundColor(HubPalette.white.opacity(0.85))
                 }
             }
 
-            Text("Chọn file thời khóa biểu .htm / .html từ ứng dụng Tệp (Files). HUB News sẽ tự tách lịch học và tạo thông báo riêng trước 12 tiếng và 30 phút.")
+            Text("Chọn file thời khóa biểu .htm / .html từ ứng dụng Tệp (Files). HUB News sẽ tự tách lịch học và tạo thông báo riêng trước 12 tiếng và 1 tiếng.")
                 .font(.subheadline)
                 .foregroundColor(HubPalette.white.opacity(0.92))
 
             HStack(spacing: 8) {
-                rulePill(title: "Ca Sáng · 07:00", subtitle: "Nhắc 19:00 & 06:30")
-                rulePill(title: "Ca Chiều · 13:00", subtitle: "Nhắc 01:00 & 12:30")
+                rulePill(title: "Ca Sáng · 07:00", subtitle: "Nhắc 19:00 & 06:00")
+                rulePill(title: "Ca Chiều · 13:00", subtitle: "Nhắc 01:00 & 12:00")
             }
 
             Button {
@@ -222,7 +222,7 @@ struct ScheduleTabView: View {
 
             HStack(spacing: 8) {
                 rulePill(title: "Nhắc trước 12 tiếng", subtitle: occ.remind12hLabel)
-                rulePill(title: "Nhắc trước 30 phút", subtitle: occ.remind30mLabel)
+                rulePill(title: "Nhắc trước 1 tiếng", subtitle: occ.remind1hLabel)
             }
 
             if !viewModel.scheduleFileName.isEmpty {
@@ -313,7 +313,7 @@ struct ScheduleTabView: View {
                     Text("Nhắc lịch riêng trên iPhone")
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(HubPalette.primaryText)
-                    Text("Ca Sáng 07:00 (19:00 hôm trước & 06:30) · Ca Chiều 13:00 (01:00 & 12:30)")
+                    Text("Ca Sáng 07:00 (19:00 hôm trước & 06:00) · Ca Chiều 13:00 (01:00 & 12:00)")
                         .font(.caption)
                         .foregroundColor(HubPalette.secondaryText)
                 }
@@ -432,7 +432,7 @@ struct ScheduleTabView: View {
 
             HStack(spacing: 8) {
                 reminderChip(text: "12h: \(occ.remind12hLabel)", tint: HubPalette.adaptivePrimary)
-                reminderChip(text: "30p: \(occ.remind30mLabel)", tint: HubPalette.adaptiveRed)
+                reminderChip(text: "1h: \(occ.remind1hLabel)", tint: HubPalette.adaptiveRed)
             }
         }
         .padding(14)
@@ -556,8 +556,8 @@ private struct AddManualClassSheet: View {
                     }
 
                     Picker("Ca học", selection: $session) {
-                        Text("Ca Sáng · 07:00 (nhắc 19:00 & 06:30)").tag("morning")
-                        Text("Ca Chiều · 13:00 (nhắc 01:00 & 12:30)").tag("afternoon")
+                        Text("Ca Sáng · 07:00 (nhắc 19:00 & 06:00)").tag("morning")
+                        Text("Ca Chiều · 13:00 (nhắc 01:00 & 12:00)").tag("afternoon")
                     }
                     .pickerStyle(.inline)
                 }

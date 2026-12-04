@@ -1227,7 +1227,7 @@ async function sendVideoMultipart(env, chatId, videoUrl, caption = "", replyMark
 
 function scheduleGuideVideoCaption() {
   return [
-    "🎬 <b>Video hướng dẫn: Lịch học cá nhân (12 tiếng &amp; 30 phút)</b>",
+    "🎬 <b>Video hướng dẫn: Lịch học cá nhân (12 tiếng &amp; 1 tiếng)</b>",
     "Xem nhanh 6 bước tải tệp <code>Print_.htm</code> từ Online HUB và gửi vào BOT.",
     "⚠️ <b>Lưu ý bước cuối:</b> Sau khi nạp xong, nhớ bấm <b>📚 Tất cả môn</b> kiểm tra đủ lịch và giữ <b>Nhắc giờ: Đang bật</b> để BOT không bỏ sót thông báo.",
   ].join("\n");
@@ -1270,7 +1270,7 @@ function buildScheduleFeatureAnnouncementCaption() {
   return [
     "📣 <b>TÍNH NĂNG MỚI · LỊCH HỌC CÁ NHÂN</b>",
     LINE,
-    `<b>${BOT_BRAND}</b> vừa ra mắt chức năng <b>Lịch học cá nhân</b> — tự động nhắc riêng từng sinh viên trước <b>12 tiếng</b> và <b>30 phút</b> trước giờ vào lớp (Ca Sáng <b>07:00</b> · Ca Chiều <b>13:00</b>).`,
+    `<b>${BOT_BRAND}</b> vừa ra mắt chức năng <b>Lịch học cá nhân</b> — tự động nhắc riêng từng sinh viên trước <b>12 tiếng</b> và <b>1 tiếng</b> trước giờ vào lớp (Ca Sáng <b>07:00</b> · Ca Chiều <b>13:00</b>).`,
     "",
     "<b>Cách sử dụng nhanh (4 bước):</b>",
     "1. Đăng nhập <b>Online HUB</b> → mục <b>Thời khóa biểu - Lịch thi</b>.",
@@ -1287,8 +1287,8 @@ function buildScheduleFeatureAnnouncementCaption() {
 
 function buildScheduleFeatureAnnouncementPlain() {
   return [
-    "TÍNH NĂNG MỚI: LỊCH HỌC CÁ NHÂN (NHẮC TRƯỚC 12 TIẾNG & 30 PHÚT)",
-    "HUB News vừa ra mắt chức năng Lịch học cá nhân — tự động nhắc riêng từng sinh viên trước 12 tiếng và 30 phút trước giờ vào lớp (Ca Sáng 07:00, Ca Chiều 13:00).",
+    "TÍNH NĂNG MỚI: LỊCH HỌC CÁ NHÂN (NHẮC TRƯỚC 12 TIẾNG & 1 TIẾNG)",
+    "HUB News vừa ra mắt chức năng Lịch học cá nhân — tự động nhắc riêng từng sinh viên trước 12 tiếng và 1 tiếng trước giờ vào lớp (Ca Sáng 07:00, Ca Chiều 13:00).",
     "Cách sử dụng: (1) Đăng nhập Online HUB → Thời khóa biểu - Lịch thi; (2) Chọn đúng học kỳ → bấm In thời khóa biểu → bấm Cancel đóng hộp thoại in; (3) Chuột phải chọn Save as (Ctrl+S) lưu tệp Print_.htm; (4) Gửi tệp Print_.htm vào chat riêng với @viethubnews_bot hoặc nhập trong ứng dụng HUB News.",
     "LƯU Ý BƯỚC CUỐI BẮT BUỘC: Sau khi nạp xong, nhớ bấm Tất cả môn để kiểm tra đầy đủ danh sách môn học và đảm bảo Nhắc giờ đang bật — nếu quên bước này mà thiếu môn hoặc tắt nhắc thì BOT sẽ không thông báo!",
   ].join("\n\n");
@@ -1386,7 +1386,7 @@ function buildScheduleVideoBroadcastCaption() {
   return [
     "🎬 <b>VIDEO HƯỚNG DẪN · LỊCH HỌC CÁ NHÂN</b>",
     LINE,
-    `Xem nhanh 33 giây hướng dẫn chi tiết cách tải tệp <code>Print_.htm</code> từ <b>Online HUB</b> và cài đặt nhắc lịch học tự động trước <b>12 tiếng</b> và <b>30 phút</b> (Ca Sáng <b>07:00</b> · Ca Chiều <b>13:00</b>).`,
+    `Xem nhanh 33 giây hướng dẫn chi tiết cách tải tệp <code>Print_.htm</code> từ <b>Online HUB</b> và cài đặt nhắc lịch học tự động trước <b>12 tiếng</b> và <b>1 tiếng</b> (Ca Sáng <b>07:00</b> · Ca Chiều <b>13:00</b>).`,
     "",
     "⚠️ <b>LƯU Ý BƯỚC CUỐI BẮT BUỘC:</b>",
     "Sau khi gửi tệp <code>Print_.htm</code> vào chat riêng với <b>@viethubnews_bot</b>, nhớ bấm nút <b>📚 Tất cả môn</b> kiểm tra đầy đủ danh sách môn học và giữ trạng thái <b>Nhắc giờ: Đang bật</b> — nếu quên bước này mà thiếu môn hoặc tắt nhắc thì BOT sẽ không thông báo!",
@@ -2332,7 +2332,7 @@ function mainMenuView(opts = {}) {
     `<b>${BOT_BRAND}</b>`,
     LINE,
     `🟢 Trực tuyến · <code>${vnNowLabel()}</code>`,
-    `🆕 <b>Cập nhật mới:</b> Lịch học cá nhân — tự nhắc trước <b>12 tiếng</b> &amp; <b>30 phút</b>`,
+    `🆕 <b>Cập nhật mới:</b> Lịch học cá nhân — tự nhắc trước <b>12 tiếng</b> &amp; <b>1 tiếng</b>`,
     `Tác giả: <a href="${AUTHOR_FB_URL}">${AUTHOR_NAME}</a>`,
   ].join("\n");
 
@@ -3394,12 +3394,12 @@ async function handleCallback(cb, env, ctx = null) {
         timeLabel: "07:00",
         room: "A005",
         campus: "TĐ (Thủ Đức)",
-        note: "Mẫu thông báo trước 12 tiếng & 30 phút",
+        note: "Mẫu thông báo trước 12 tiếng & 1 tiếng",
       };
       const c12 = buildScheduleReminderCard(sample, "12h");
-      const c30 = buildScheduleReminderCard(sample, "30m");
+      const c1 = buildScheduleReminderCard(sample, "1h");
       await sendMsg(env, chatId, c12.text, c12.markup);
-      await sendMsg(env, chatId, c30.text, c30.markup);
+      await sendMsg(env, chatId, c1.text, c1.markup);
       return;
     }
     if (data === "sched:clear_ask") {
@@ -3409,7 +3409,7 @@ async function handleCallback(cb, env, ctx = null) {
           env,
           chatId,
           messageId,
-          "<b>Xoá lịch học cá nhân?</b>\n" + LINE + "\nToàn bộ danh sách môn học và lịch nhắc 12h/30p của bạn sẽ bị gỡ.",
+          "<b>Xoá lịch học cá nhân?</b>\n" + LINE + "\nToàn bộ danh sách môn học và lịch nhắc 12h/1h của bạn sẽ bị gỡ.",
           {
             inline_keyboard: [[
               { text: "🗑️ Xác nhận xoá", callback_data: "sched:clear_confirm" },
@@ -3941,7 +3941,7 @@ async function handleApiStatus(url, env, ctx) {
   }, 200, live ? 0 : 30);
 }
 
-// ---------------------------------------------------------------- Personal Class Schedule (.htm Parser & 12h/30m Reminders)
+// ---------------------------------------------------------------- Personal Class Schedule (.htm Parser & 12h/1h Reminders)
 
 const SCHEDULE_MORNING_HOUR = 7;
 const SCHEDULE_MORNING_MIN = 0;
@@ -4817,9 +4817,9 @@ function generateUpcomingOccurrences(classes, fromMs = Date.now(), daysAhead = 1
       if (classStartTs < fromMs - 5 * 60 * 1000) continue;
 
       const remind12hTs = classStartTs - 12 * 3600 * 1000;
-      const remind30mTs = classStartTs - 30 * 60 * 1000;
+      const remind1hTs = classStartTs - 60 * 60 * 1000;
       const r12Vn = new Date(remind12hTs + VN_OFFSET);
-      const r30Vn = new Date(remind30mTs + VN_OFFSET);
+      const r1Vn = new Date(remind1hTs + VN_OFFSET);
 
       out.push({
         occKey: `${cls.id}:${dateIso}:${String(hour).padStart(2, "0")}${String(minute).padStart(2, "0")}`,
@@ -4840,9 +4840,9 @@ function generateUpcomingOccurrences(classes, fromMs = Date.now(), daysAhead = 1
         note: cls.note || "",
         classStartTs,
         remind12hTs,
-        remind30mTs,
+        remind1hTs,
         remind12hLabel: `${String(r12Vn.getUTCHours()).padStart(2, "0")}:${String(r12Vn.getUTCMinutes()).padStart(2, "0")} · ${fmtDate(r12Vn)}`,
-        remind30mLabel: `${String(r30Vn.getUTCHours()).padStart(2, "0")}:${String(r30Vn.getUTCMinutes()).padStart(2, "0")} · ${fmtDate(r30Vn)}`,
+        remind1hLabel: `${String(r1Vn.getUTCHours()).padStart(2, "0")}:${String(r1Vn.getUTCMinutes()).padStart(2, "0")} · ${fmtDate(r1Vn)}`,
       });
     }
   }
@@ -4884,9 +4884,9 @@ async function deleteUserSchedule(env, chatId) {
 }
 
 function buildScheduleReminderCard(occ, leadType) {
-  const is30m = leadType === "30m";
-  const header = is30m
-    ? "🔔 <b>SẮP ĐẾN GIỜ VÀO LỚP · CÒN 30 PHÚT</b>"
+  const is1h = leadType === "1h";
+  const header = is1h
+    ? "🔔 <b>SẮP ĐẾN GIỜ VÀO LỚP · CÒN 1 TIẾNG</b>"
     : "⏰ <b>NHẮC LỊCH HỌC · CÒN 12 TIẾNG</b>";
   const titleLine = occ.courseCode
     ? `📚 <b>${escapeHtml(occ.courseName)}</b> (<code>${escapeHtml(occ.courseCode)}</code>)`
@@ -4905,8 +4905,8 @@ function buildScheduleReminderCard(occ, leadType) {
   if (occ.note) lines.push(`📌 ${escapeHtml(occ.note)}`);
   lines.push(
     "",
-    is30m
-      ? "Chúc bạn có buổi học hiệu quả."
+    is1h
+      ? "Chuẩn bị di chuyển đến lớp. Chúc bạn có buổi học hiệu quả."
       : "Chuẩn bị bài vở và kiểm tra phòng học cho buổi học sắp tới."
   );
 
@@ -4937,7 +4937,7 @@ function scheduleHomeView(record, mode = "home") {
       "⚠️ <b>Lưu ý bước cuối:</b> Sau khi nạp tệp xong, nhớ bấm nút <b>📚 Tất cả môn</b> để kiểm tra đầy đủ tất cả các môn học và giữ <b>Nhắc giờ: Đang bật</b> — nếu thiếu môn hoặc tắt nhắc thì BOT sẽ không thông báo!",
       "",
       "• Quy ước giờ vào lớp: <b>Ca Sáng 07:00</b> · <b>Ca Chiều 13:00</b>.",
-      "• Tự động nhắc riêng trước <b>12 tiếng</b> và trước <b>30 phút</b>.",
+      "• Tự động nhắc riêng trước <b>12 tiếng</b> và trước <b>1 tiếng</b>.",
     ].join("\n");
     return {
       text,
@@ -4961,7 +4961,7 @@ function scheduleHomeView(record, mode = "home") {
   const endedNote = record.endedCourseCount > 0 ? ` (+${record.endedCourseCount} môn đã xong)` : "";
   const lines = [
     `<b>Lịch học cá nhân</b>${termTag}`,
-    `Nhắc giờ: ${enabled ? "🟢 <b>Đang bật</b> (12h &amp; 30p)" : "🔕 <b>Đang tắt</b>"} · ${record.classes.length} buổi/tuần${endedNote}`,
+    `Nhắc giờ: ${enabled ? "🟢 <b>Đang bật</b> (12h &amp; 1h)" : "🔕 <b>Đang tắt</b>"} · ${record.classes.length} buổi/tuần${endedNote}`,
     LINE,
   ];
 
@@ -5014,7 +5014,7 @@ function scheduleHomeView(record, mode = "home") {
       const next = upcoming[0];
       lines.push(
         "",
-        `⏰ Nhắc buổi kế: <code>${next.remind12hLabel}</code> (-12h) &amp; <code>${next.remind30mLabel}</code> (-30p)`
+        `⏰ Nhắc buổi kế: <code>${next.remind12hLabel}</code> (-12h) &amp; <code>${next.remind1hLabel}</code> (-1h)`
       );
     }
   }
@@ -5080,12 +5080,12 @@ async function runScheduleRemindersCron(env, nowMs = Date.now()) {
       }
     }
 
-    // Quét 2 ngày tới (đủ bao phủ cả mốc -12 tiếng và -30 phút)
+    // Quét 2 ngày tới (đủ bao phủ cả mốc -12 tiếng và -1 tiếng)
     const occs = generateUpcomingOccurrences(record.classes, nowMs, 2, 20);
     for (const occ of occs) {
       const minsUntil = (occ.classStartTs - nowMs) / 60000;
       const key12 = `${occ.occKey}:12h`;
-      const key30 = `${occ.occKey}:30m`;
+      const key1h = `${occ.occKey}:1h`;
 
       if (minsUntil <= 722 && minsUntil >= 705 && !sentMap[key12]) {
         const card = buildScheduleReminderCard(occ, "12h");
@@ -5097,11 +5097,11 @@ async function runScheduleRemindersCron(env, nowMs = Date.now()) {
         }
       }
 
-      if (minsUntil <= 32 && minsUntil >= 15 && !sentMap[key30]) {
-        const card = buildScheduleReminderCard(occ, "30m");
+      if (minsUntil <= 62 && minsUntil >= 45 && !sentMap[key1h]) {
+        const card = buildScheduleReminderCard(occ, "1h");
         const r = await sendMsg(env, sid, card.text, card.markup);
         if (r && r.ok) {
-          sentMap[key30] = nowMs;
+          sentMap[key1h] = nowMs;
           sent += 1;
           dirty = true;
         }
@@ -5182,7 +5182,7 @@ async function handleScheduleDocumentUpload(msg, env) {
     const termPart = parsed.semester ? ` (${escapeHtml(parsed.semester)})` : "";
     const endedPart = parsed.endedCourseCount > 0 ? ` · bỏ qua ${parsed.endedCourseCount} môn đã kết thúc` : "";
     const banner = `✅ <b>Đã nhập ${parsed.classes.length} lịch học${termPart} từ</b> <code>${escapeHtml(parsed.fileName)}</code>${endedPart}\n` +
-      "Hệ thống sẽ nhắc riêng bạn trước <b>12 tiếng</b> và <b>30 phút</b> (Sáng <b>07:00</b> · Chiều <b>13:00</b>).\n" +
+      "Hệ thống sẽ nhắc riêng bạn trước <b>12 tiếng</b> và <b>1 tiếng</b> (Sáng <b>07:00</b> · Chiều <b>13:00</b>).\n" +
       "⚠️ <b>Bước cuối bắt buộc:</b> Bấm nút <b>📚 Tất cả môn</b> bên dưới kiểm tra đủ danh sách môn học để BOT không bỏ sót thông báo!\n\n";
     if (waitId) await editMsg(env, chatId, waitId, banner + view.text, view.markup);
     else await sendMsg(env, chatId, banner + view.text, view.markup);
@@ -5226,7 +5226,7 @@ async function handleApiScheduleParse(request) {
       endedCourses: parsed.endedCourses,
       morningStart: "07:00",
       afternoonStart: "13:00",
-      reminderOffsetsMin: [720, 30],
+      reminderOffsetsMin: [720, 60],
       classes: parsed.classes,
       upcoming,
     }, 200, 0);

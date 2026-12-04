@@ -728,7 +728,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                         scheduleFileName = fileName,
                         scheduleRemindersEnabled = true,
                         armedAlarmsCount = armed,
-                        snackbarMessage = "Đã nhập ${classes.size} môn học · Hẹn $armed lịch nhắc (12h & 30p)",
+                        snackbarMessage = "Đã nhập ${classes.size} môn học · Hẹn $armed lịch nhắc (12h & 1h)",
                     )
                 }
             } catch (e: Exception) {
@@ -844,7 +844,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 scheduleRemindersEnabled = enabled,
                 armedAlarmsCount = armed,
                 snackbarMessage = if (enabled) {
-                    "Đã bật nhắc lịch học trước 12 tiếng và 30 phút ($armed lịch hẹn)"
+                    "Đã bật nhắc lịch học trước 12 tiếng và 1 tiếng ($armed lịch hẹn)"
                 } else {
                     "Đã tạm tắt nhắc lịch học cá nhân"
                 },

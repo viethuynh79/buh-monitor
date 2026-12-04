@@ -217,15 +217,15 @@ class NewsDiffEngineTest {
         assertEquals("2027-02-15", m.dateYmd)
         assertEquals("07:00", m.timeLabel)
         assertEquals("19:00 · 14/02", m.remind12hLabel)
-        assertEquals("06:30 · 15/02", m.remind30mLabel)
+        assertEquals("06:00 · 15/02", m.remind1hLabel)
         assertEquals(ScheduleReminderEngine.REMIND_12H_MS, m.classStartMs - m.remind12hMs)
-        assertEquals(ScheduleReminderEngine.REMIND_30M_MS, m.classStartMs - m.remind30mMs)
+        assertEquals(ScheduleReminderEngine.REMIND_1H_MS, m.classStartMs - m.remind1hMs)
 
         val a = upcoming[1]
         assertEquals("2027-02-16", a.dateYmd)
         assertEquals("13:00", a.timeLabel)
         assertEquals("01:00 · 16/02", a.remind12hLabel)
-        assertEquals("12:30 · 16/02", a.remind30mLabel)
+        assertEquals("12:00 · 16/02", a.remind1hLabel)
     }
 
     @Test

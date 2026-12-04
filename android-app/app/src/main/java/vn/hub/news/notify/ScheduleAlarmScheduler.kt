@@ -19,7 +19,7 @@ object ScheduleAlarmScheduler {
     private const val EXTRA_ROOM = "extra_room"
     private const val EXTRA_CAMPUS = "extra_campus"
     private const val EXTRA_NOTE = "extra_note"
-    private const val EXTRA_IS_30M = "extra_is_30m"
+    private const val EXTRA_IS_1H = "extra_is_1h"
     private const val EXTRA_NOTIF_ID = "extra_notif_id"
 
     private const val MAX_SESSIONS_ARMED = 30
@@ -66,9 +66,9 @@ object ScheduleAlarmScheduler {
         for (occ in upcoming) {
             val targets = listOf(
                 Triple(occ.remind12hMs, false, "${occ.key}|12h"),
-                Triple(occ.remind30mMs, true, "${occ.key}|30m"),
+                Triple(occ.remind1hMs, true, "${occ.key}|1h"),
             )
-            for ((triggerAt, is30Min, uniqueKey) in targets) {
+            for ((triggerAt, isOneHour, uniqueKey) in targets) {
                 if (triggerAt <= nowMs + 5_000L) continue
                 val reqCode = (uniqueKey.hashCode() and 0x7FFFFFFF).let {
                     if (it < 10_000) it + 10_000 else it
@@ -83,7 +83,7 @@ object ScheduleAlarmScheduler {
                     putExtra(EXTRA_ROOM, occ.room)
                     putExtra(EXTRA_CAMPUS, occ.campus)
                     putExtra(EXTRA_NOTE, occ.note)
-                    putExtra(EXTRA_IS_30M, is30Min)
+                    putExtra(EXTRA_IS_1H, isOneHour)
                     putExtra(EXTRA_NOTIF_ID, reqCode)
                 }
                 val pi = PendingIntent.getBroadcast(
@@ -135,7 +135,7 @@ object ScheduleAlarmScheduler {
             room = intent.getStringExtra(EXTRA_ROOM).orEmpty(),
             campus = intent.getStringExtra(EXTRA_CAMPUS).orEmpty(),
             note = intent.getStringExtra(EXTRA_NOTE).orEmpty(),
-            is30Min = intent.getBooleanExtra(EXTRA_IS_30M, false),
+            isOneHour = intent.getBooleanExtra(EXTRA_IS_1H, false),
             notificationId = intent.getIntExtra(EXTRA_NOTIF_ID, 77001),
         )
         // Replenish rolling window for upcoming sessions

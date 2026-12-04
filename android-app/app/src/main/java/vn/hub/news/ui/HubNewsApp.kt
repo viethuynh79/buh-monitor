@@ -250,7 +250,7 @@ fun HubNewsApp(
                                     Text(
                                         text = when (selectedTab) {
                                             0 -> "7 cổng chính thức · Ưu tiên Online HUB"
-                                            1 -> "Lịch học cá nhân · Nhắc trước 12h & 30p"
+                                            1 -> "Lịch học cá nhân · Nhắc trước 12h & 1h"
                                             2 -> "Các Cổng HUB & Tiện ích sinh viên"
                                             3 -> "Thông báo đã lưu (${state.bookmarks.size})"
                                             else -> "Thông báo tự động & Cài đặt"

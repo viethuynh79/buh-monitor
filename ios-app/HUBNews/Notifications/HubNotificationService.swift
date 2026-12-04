@@ -212,15 +212,15 @@ final class HubNotificationService: NSObject, UNUserNotificationCenterDelegate {
         for occ in upcoming {
             let targets: [(Date, Bool, String)] = [
                 (occ.remind12hDate, false, "12h"),
-                (occ.remind30mDate, true, "30m"),
+                (occ.remind1hDate, true, "1h"),
             ]
-            for (triggerDate, is30Min, tag) in targets {
+            for (triggerDate, isOneHour, tag) in targets {
                 if triggerDate <= now.addingTimeInterval(5) { continue }
                 if armed >= 60 { break }
 
                 let content = UNMutableNotificationContent()
-                content.title = is30Min
-                    ? "Sắp vào lớp (30 phút nữa) · \(occ.timeLabel)"
+                content.title = isOneHour
+                    ? "Sắp vào lớp (1 tiếng nữa) · \(occ.timeLabel)"
                     : "Nhắc lịch học (12 tiếng nữa) · \(occ.timeLabel)"
                 content.subtitle = "\(occ.dayLabel) · \(occ.dateLabel) · \(occ.sessionLabel)"
 
@@ -235,7 +235,7 @@ final class HubNotificationService: NSObject, UNUserNotificationCenterDelegate {
                 content.body = bodyLines.joined(separator: " · ")
                 content.sound = .default
                 content.threadIdentifier = "vn.hub.news.schedule"
-                content.interruptionLevel = is30Min ? .timeSensitive : .active
+                content.interruptionLevel = isOneHour ? .timeSensitive : .active
                 content.userInfo = ["openTab": "schedule"]
 
                 var comps = cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: triggerDate)
@@ -264,16 +264,16 @@ final class HubNotificationService: NSObject, UNUserNotificationCenterDelegate {
         }
         let content = UNMutableNotificationContent()
         if let occ = nextOcc {
-            content.title = "Sắp vào lớp (30 phút nữa) · \(occ.timeLabel)"
+            content.title = "Sắp vào lớp (1 tiếng nữa) · \(occ.timeLabel)"
             content.subtitle = "\(occ.dayLabel) · \(occ.dateLabel) · \(occ.sessionLabel)"
             let loc = [occ.room.isEmpty ? nil : "Phòng \(occ.room)", occ.campus.isEmpty ? nil : "CS \(occ.campus)"]
                 .compactMap { $0 }
                 .joined(separator: " · ")
             content.body = loc.isEmpty ? occ.courseName : "\(occ.courseName) · \(loc)"
         } else {
-            content.title = "Sắp vào lớp (30 phút nữa) · 07:00"
+            content.title = "Sắp vào lớp (1 tiếng nữa) · 07:00"
             content.subtitle = "Ca Sáng · Lịch học cá nhân HUB"
-            content.body = "Hệ thống sẽ tự động nhắc trước 12 tiếng (19:00 tối hôm trước) và 30 phút (06:30)."
+            content.body = "Hệ thống sẽ tự động nhắc trước 12 tiếng (19:00 tối hôm trước) và 1 tiếng (06:00)."
         }
         content.sound = .default
         content.interruptionLevel = .timeSensitive

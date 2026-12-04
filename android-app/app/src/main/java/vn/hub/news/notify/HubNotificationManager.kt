@@ -68,10 +68,10 @@ object HubNotificationManager {
 
         val scheduleChannel = NotificationChannel(
             CHANNEL_SCHEDULE,
-            "Lịch học cá nhân (12 tiếng & 30 phút)",
+            "Lịch học cá nhân (12 tiếng & 1 tiếng)",
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "Nhắc riêng lịch học cá nhân trước 12 tiếng và 30 phút (Ca Sáng 07:00, Ca Chiều 13:00)"
+            description = "Nhắc riêng lịch học cá nhân trước 12 tiếng và 1 tiếng (Ca Sáng 07:00, Ca Chiều 13:00)"
             enableVibration(true)
         }
 
@@ -260,14 +260,14 @@ object HubNotificationManager {
         room: String,
         campus: String,
         note: String,
-        is30Min: Boolean,
+        isOneHour: Boolean,
         notificationId: Int,
     ): Boolean {
         if (!hasNotificationPermission(context)) return false
         createChannels(context)
 
-        val title = if (is30Min) {
-            "Sắp vào lớp (30 phút nữa) · $timeLabel"
+        val title = if (isOneHour) {
+            "Sắp vào lớp (1 tiếng nữa) · $timeLabel"
         } else {
             "Nhắc lịch học (12 tiếng nữa) · $timeLabel"
         }
@@ -289,7 +289,7 @@ object HubNotificationManager {
             if (locationLine.isNotBlank()) append("\nĐịa điểm: $locationLine")
             if (note.isNotBlank()) append("\nGhi chú: $note")
             append(
-                if (is30Min) "\nChuẩn bị vào lớp trong 30 phút nữa."
+                if (isOneHour) "\nChuẩn bị di chuyển đến lớp trong 1 tiếng nữa."
                 else "\nNhắc trước 12 tiếng để chuẩn bị bài và đi học đúng giờ."
             )
         }
@@ -307,13 +307,13 @@ object HubNotificationManager {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_SCHEDULE)
             .setSmallIcon(R.drawable.ic_stat_hub)
-            .setColor(if (is30Min) COLOR_HUB_RED else COLOR_HUB_NAVY)
+            .setColor(if (isOneHour) COLOR_HUB_RED else COLOR_HUB_NAVY)
             .setContentTitle(title)
             .setContentText(summaryLine)
             .setSubText(sessionLabel)
             .setStyle(NotificationCompat.BigTextStyle().bigText(detailLines))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(if (is30Min) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(if (isOneHour) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(pi)
             .build()
@@ -339,7 +339,7 @@ object HubNotificationManager {
                 room = occ.room,
                 campus = occ.campus,
                 note = occ.note.ifBlank { "Thử nghiệm thông báo lịch học cá nhân" },
-                is30Min = true,
+                isOneHour = true,
                 notificationId = 8899,
             )
         } else {
@@ -352,8 +352,8 @@ object HubNotificationManager {
                 dateLabel = "Ngày mai",
                 room = "A005",
                 campus = "TĐ",
-                note = "Hệ thống sẽ tự động nhắc trước 12 tiếng (19:00) và 30 phút (06:30)",
-                is30Min = true,
+                note = "Hệ thống sẽ tự động nhắc trước 12 tiếng (19:00) và 1 tiếng (06:00)",
+                isOneHour = true,
                 notificationId = 8899,
             )
         }

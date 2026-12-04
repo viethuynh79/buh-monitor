@@ -441,7 +441,7 @@ enum NewsDiffEngine {
     }
 }
 
-// MARK: - Personal Class Schedule & 12h / 30m Reminder Engine
+// MARK: - Personal Class Schedule & 12h / 1h Reminder Engine
 
 struct ClassScheduleItem: Codable, Identifiable, Equatable {
     var id: String
@@ -541,9 +541,9 @@ struct ScheduleOccurrence: Identifiable, Equatable {
     let note: String
     let classStartDate: Date
     let remind12hDate: Date
-    let remind30mDate: Date
+    let remind1hDate: Date
     let remind12hLabel: String
-    let remind30mLabel: String
+    let remind1hLabel: String
 
     var id: String { key }
 }
@@ -563,7 +563,7 @@ enum ScheduleReminderEngine {
     static let afternoonHour = 13
     static let eveningHour = 18
     static let remind12hInterval: TimeInterval = 12 * 3600
-    static let remind30mInterval: TimeInterval = 30 * 60
+    static let remind1hInterval: TimeInterval = 60 * 60
 
     static var vnTimeZone: TimeZone {
         TimeZone(identifier: "Asia/Ho_Chi_Minh") ?? TimeZone(secondsFromGMT: 7 * 3600)!
@@ -714,7 +714,7 @@ enum ScheduleReminderEngine {
                 }
 
                 let r12Date = classStartDate.addingTimeInterval(-remind12hInterval)
-                let r30Date = classStartDate.addingTimeInterval(-remind30mInterval)
+                let r1hDate = classStartDate.addingTimeInterval(-remind1hInterval)
                 let timeLabel = cls.timeLabel.isEmpty ? String(format: "%02d:%02d", hour, minute) : cls.timeLabel
                 let sessLabel = cls.sessionLabel.isEmpty
                     ? (cls.session == "afternoon" ? "Ca Chiều" : (cls.session == "evening" ? "Ca Tối" : "Ca Sáng"))
@@ -737,9 +737,9 @@ enum ScheduleReminderEngine {
                         note: cls.note,
                         classStartDate: classStartDate,
                         remind12hDate: r12Date,
-                        remind30mDate: r30Date,
+                        remind1hDate: r1hDate,
                         remind12hLabel: hmDmFmt.string(from: r12Date),
-                        remind30mLabel: hmDmFmt.string(from: r30Date)
+                        remind1hLabel: hmDmFmt.string(from: r1hDate)
                     )
                 )
             }

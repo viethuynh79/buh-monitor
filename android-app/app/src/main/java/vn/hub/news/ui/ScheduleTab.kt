@@ -135,7 +135,7 @@ fun ScheduleTab(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                             Text(
-                                text = "Cho phép HUB News báo thức riêng trước 12 tiếng và 30 phút.",
+                                text = "Cho phép HUB News báo thức riêng trước 12 tiếng và 1 tiếng.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.86f),
                             )
@@ -223,7 +223,7 @@ fun ScheduleTab(
             }
         }
 
-        // Reminder settings card (12h & 30m rules + ON/OFF + Test + Clear)
+        // Reminder settings card (12h & 1h rules + ON/OFF + Test + Clear)
         item(key = "sched_controls", contentType = "controls") {
             Card(
                 shape = RoundedCornerShape(16.dp),
@@ -242,7 +242,7 @@ fun ScheduleTab(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "Ca Sáng 07:00 (nhắc 19:00 hôm trước & 06:30) · Ca Chiều 13:00 (nhắc 01:00 & 12:30)",
+                                text = "Ca Sáng 07:00 (nhắc 19:00 hôm trước & 06:00) · Ca Chiều 13:00 (nhắc 01:00 & 12:00)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -443,7 +443,7 @@ fun ScheduleTab(
             onDismissRequest = { showClearConfirm = false },
             title = { Text("Xóa toàn bộ lịch học?") },
             text = {
-                Text("Thao tác này sẽ xóa danh sách môn học đã lưu trên máy và hủy toàn bộ lịch nhắc trước 12 tiếng / 30 phút.")
+                Text("Thao tác này sẽ xóa danh sách môn học đã lưu trên máy và hủy toàn bộ lịch nhắc trước 12 tiếng / 1 tiếng.")
             },
             confirmButton = {
                 Button(
@@ -500,7 +500,7 @@ private fun ScheduleWelcomeHeroCard(
                         color = HubWhite,
                     )
                     Text(
-                        text = "Lưu riêng tư trên máy · Nhắc trước 12h & 30p",
+                        text = "Lưu riêng tư trên máy · Nhắc trước 12h & 1h",
                         style = MaterialTheme.typography.bodySmall,
                         color = HubWhite.copy(alpha = 0.85f),
                     )
@@ -509,7 +509,7 @@ private fun ScheduleWelcomeHeroCard(
 
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "Chọn file thời khóa biểu .htm / .html xuất từ cổng sinh viên HUB. Ứng dụng sẽ tự động tách lịch học và tạo báo thức nhắc riêng trước 12 tiếng và 30 phút.",
+                text = "Chọn file thời khóa biểu .htm / .html xuất từ cổng sinh viên HUB. Ứng dụng sẽ tự động tách lịch học và tạo báo thức nhắc riêng trước 12 tiếng và 1 tiếng.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = HubWhite.copy(alpha = 0.92f),
             )
@@ -521,12 +521,12 @@ private fun ScheduleWelcomeHeroCard(
             ) {
                 SessionRulePill(
                     title = "Ca Sáng · 07:00",
-                    subtitle = "Nhắc 19:00 & 06:30",
+                    subtitle = "Nhắc 19:00 & 06:00",
                     modifier = Modifier.weight(1f),
                 )
                 SessionRulePill(
                     title = "Ca Chiều · 13:00",
-                    subtitle = "Nhắc 01:00 & 12:30",
+                    subtitle = "Nhắc 01:00 & 12:00",
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -653,8 +653,8 @@ private fun NextClassHeroCard(
                     modifier = Modifier.weight(1f),
                 )
                 SessionRulePill(
-                    title = "Nhắc trước 30 phút",
-                    subtitle = occurrence.remind30mLabel,
+                    title = "Nhắc trước 1 tiếng",
+                    subtitle = occurrence.remind1hLabel,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -766,7 +766,7 @@ private fun ScheduleOccurrenceCard(occurrence: ScheduleOccurrence) {
                     modifier = Modifier.weight(1f),
                 )
                 ReminderChip(
-                    label = "30p: ${occurrence.remind30mLabel}",
+                    label = "1h: ${occurrence.remind1hLabel}",
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.weight(1f),
                 )

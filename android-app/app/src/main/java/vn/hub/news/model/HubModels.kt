@@ -362,9 +362,9 @@ data class ScheduleOccurrence(
     val note: String = "",
     val classStartMs: Long = 0L,
     val remind12hMs: Long = 0L,
-    val remind30mMs: Long = 0L,
+    val remind1hMs: Long = 0L,
     val remind12hLabel: String = "",
-    val remind30mLabel: String = "",
+    val remind1hLabel: String = "",
 )
 
 @Serializable
@@ -384,7 +384,7 @@ object ScheduleReminderEngine {
     const val AFTERNOON_HOUR = 13
     const val EVENING_HOUR = 18
     const val REMIND_12H_MS = 12L * 3600L * 1000L
-    const val REMIND_30M_MS = 30L * 60L * 1000L
+    const val REMIND_1H_MS = 60L * 60L * 1000L
 
     private val ymdFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
     private val dmYFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
@@ -488,9 +488,9 @@ object ScheduleReminderEngine {
                 if (classStartMs <= nowMs) continue
 
                 val r12Ms = classStartMs - REMIND_12H_MS
-                val r30Ms = classStartMs - REMIND_30M_MS
+                val r1hMs = classStartMs - REMIND_1H_MS
                 val r12Label = Instant.ofEpochMilli(r12Ms).atZone(VN_ZONE).format(hmDmFormatter)
-                val r30Label = Instant.ofEpochMilli(r30Ms).atZone(VN_ZONE).format(hmDmFormatter)
+                val r1hLabel = Instant.ofEpochMilli(r1hMs).atZone(VN_ZONE).format(hmDmFormatter)
                 val timeLabel = cls.timeLabel.ifBlank { "%02d:%02d".format(startHour, startMin) }
 
                 out += ScheduleOccurrence(
@@ -515,9 +515,9 @@ object ScheduleReminderEngine {
                     note = cls.note,
                     classStartMs = classStartMs,
                     remind12hMs = r12Ms,
-                    remind30mMs = r30Ms,
+                    remind1hMs = r1hMs,
                     remind12hLabel = r12Label,
-                    remind30mLabel = r30Label,
+                    remind1hLabel = r1hLabel,
                 )
             }
             if (out.size >= maxCount * 2) break

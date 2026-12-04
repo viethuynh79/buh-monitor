@@ -191,14 +191,14 @@ final class NewsDiffEngineTests: XCTestCase {
         XCTAssertEqual(upcoming[0].dateYmd, "2027-02-15")
         XCTAssertEqual(upcoming[0].timeLabel, "07:00")
         XCTAssertEqual(upcoming[0].remind12hLabel, "19:00 · 14/02")
-        XCTAssertEqual(upcoming[0].remind30mLabel, "06:30 · 15/02")
+        XCTAssertEqual(upcoming[0].remind1hLabel, "06:00 · 15/02")
         XCTAssertEqual(upcoming[0].classStartDate.timeIntervalSince(upcoming[0].remind12hDate), 12 * 3600, accuracy: 1)
-        XCTAssertEqual(upcoming[0].classStartDate.timeIntervalSince(upcoming[0].remind30mDate), 30 * 60, accuracy: 1)
+        XCTAssertEqual(upcoming[0].classStartDate.timeIntervalSince(upcoming[0].remind1hDate), 60 * 60, accuracy: 1)
 
         XCTAssertEqual(upcoming[1].dateYmd, "2027-02-16")
         XCTAssertEqual(upcoming[1].timeLabel, "13:00")
         XCTAssertEqual(upcoming[1].remind12hLabel, "01:00 · 16/02")
-        XCTAssertEqual(upcoming[1].remind30mLabel, "12:30 · 16/02")
+        XCTAssertEqual(upcoming[1].remind1hLabel, "12:00 · 16/02")
     }
 
     func testParsesScheduleParseResponsePayload() throws {

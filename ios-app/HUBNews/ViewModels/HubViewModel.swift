@@ -45,7 +45,7 @@ final class HubViewModel: ObservableObject {
     @Published var activeDetail: ArticleDetail?
     @Published var detailError: String = ""
 
-    // Personal class schedule & 12h / 30m local reminders
+    // Personal class schedule & 12h / 1h local reminders
     @Published var scheduleClasses: [ClassScheduleItem] = []
     @Published var upcomingClasses: [ScheduleOccurrence] = []
     @Published var scheduleFileName: String = ""
@@ -461,7 +461,7 @@ final class HubViewModel: ObservableObject {
         }
     }
 
-    // MARK: - Personal Class Schedule (.htm import + 12h & 30m Reminders)
+    // MARK: - Personal Class Schedule (.htm import + 12h & 1h Reminders)
 
     func refreshScheduleOnActive() async {
         upcomingClasses = ScheduleReminderEngine.generateUpcoming(classes: scheduleClasses)
@@ -516,7 +516,7 @@ final class HubViewModel: ObservableObject {
                 armedRemindersCount = await notifier.rescheduleClassReminders()
                 isImportingSchedule = false
                 HubHaptics.success()
-                showToast("Đã nhập \(classes.count) môn học · Hẹn \(armedRemindersCount) lịch nhắc (12h & 30p)")
+                showToast("Đã nhập \(classes.count) môn học · Hẹn \(armedRemindersCount) lịch nhắc (12h & 1h)")
             } catch {
                 isImportingSchedule = false
                 showToast(error.localizedDescription)
@@ -601,7 +601,7 @@ final class HubViewModel: ObservableObject {
         Task {
             armedRemindersCount = await notifier.rescheduleClassReminders()
             showToast(enabled
-                ? "Đã bật nhắc lịch học trước 12 tiếng và 30 phút (\(armedRemindersCount) lịch hẹn)"
+                ? "Đã bật nhắc lịch học trước 12 tiếng và 1 tiếng (\(armedRemindersCount) lịch hẹn)"
                 : "Đã tạm tắt nhắc lịch học cá nhân")
         }
     }
