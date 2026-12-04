@@ -2327,15 +2327,21 @@ async function clearChatHistory(env, chatId, upToMsgId, count = 100) {
 
 function mainMenuView(opts = {}) {
   const isGroup = Boolean(opts && opts.isGroup);
-  const botUsername = String((opts && opts.botUsername) || "").trim();
+  const botUsername = String((opts && opts.botUsername) || "viethubnews_bot").trim();
   const text = [
     `<b>${BOT_BRAND}</b>`,
     LINE,
     `🟢 Trực tuyến · <code>${vnNowLabel()}</code>`,
+    `🆕 <b>Cập nhật mới:</b> Lịch học cá nhân — tự nhắc trước <b>12 tiếng</b> &amp; <b>30 phút</b>`,
     `Tác giả: <a href="${AUTHOR_FB_URL}">${AUTHOR_NAME}</a>`,
   ].join("\n");
 
+  const scheduleHeroRow = isGroup
+    ? [{ text: "🆕 ⏰ Lịch học cá nhân · MỚI ✨", url: `https://t.me/${botUsername}?start=lichhoc` }]
+    : [{ text: "🆕 ⏰ Lịch học cá nhân · MỚI ✨", callback_data: "sched:home" }];
+
   const keyboard = [
+    scheduleHeroRow,
     [{ text: "🔥 Tất cả cổng · Mới nhất", callback_data: "list:all:latest:1" }],
     [
       { text: "🏛️ Online HUB (#1)", callback_data: "src:online:1" },
@@ -2363,7 +2369,7 @@ function mainMenuView(opts = {}) {
           { text: "🔔 Thông báo", callback_data: "user:notify_view" },
         ]
       : [
-          { text: "⏰ Lịch học cá nhân", callback_data: "sched:home" },
+          { text: "🔔 Thông báo", callback_data: "user:notify_view" },
           { text: "🧹 Dọn chat", callback_data: "clear:ask" },
         ],
   ];
