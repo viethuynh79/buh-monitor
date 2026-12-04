@@ -1382,6 +1382,123 @@ async function runScheduleFeatureAnnouncement(env, opts = {}) {
   };
 }
 
+function buildScheduleVideoBroadcastCaption() {
+  return [
+    "🎬 <b>VIDEO HƯỚNG DẪN · LỊCH HỌC CÁ NHÂN</b>",
+    LINE,
+    `Xem nhanh 33 giây hướng dẫn chi tiết cách tải tệp <code>Print_.htm</code> từ <b>Online HUB</b> và cài đặt nhắc lịch học tự động trước <b>12 tiếng</b> và <b>30 phút</b> (Ca Sáng <b>07:00</b> · Ca Chiều <b>13:00</b>).`,
+    "",
+    "⚠️ <b>LƯU Ý BƯỚC CUỐI BẮT BUỘC:</b>",
+    "Sau khi gửi tệp <code>Print_.htm</code> vào chat riêng với <b>@viethubnews_bot</b>, nhớ bấm nút <b>📚 Tất cả môn</b> kiểm tra đầy đủ danh sách môn học và giữ trạng thái <b>Nhắc giờ: Đang bật</b> — nếu quên bước này mà thiếu môn hoặc tắt nhắc thì BOT sẽ không thông báo!",
+    "",
+    "👇 Bấm nút bên dưới để mở ngay chức năng <b>Lịch học cá nhân</b>.",
+  ].join("\n");
+}
+
+async function runScheduleVideoBroadcast(env) {
+  const users = await listAllSubscribers(env, true);
+  const targets = users.filter((u) => u.subscribed !== false && !u.blocked);
+  const botMeta = await getBotMeta(env);
+  const botUsername = (botMeta && botMeta.username) || "viethubnews_bot";
+  const caption = buildScheduleVideoBroadcastCaption();
+
+  const privateMarkup = {
+    inline_keyboard: [
+      [{ text: "⏰ Mở Lịch học cá nhân", callback_data: "sched:home" }],
+      [{ text: "📌 Menu", callback_data: "m:home" }],
+    ],
+  };
+  const groupMarkup = {
+    inline_keyboard: [
+      [{ text: "⏰ Mở chat riêng cài Lịch học", url: `https://t.me/${botUsername}?start=lichhoc` }],
+      [{ text: "📌 Menu", callback_data: "m:home" }],
+    ],
+  };
+
+  let videoSource = "";
+  if (env && env.SUBSCRIBERS_KV) {
+    videoSource = String((await env.SUBSCRIBERS_KV.get(SCHEDULE_GUIDE_VIDEO_KV_KEY).catch(() => "")) || "").trim();
+  }
+  let videoCached = Boolean(videoSource && !videoSource.startsWith("http"));
+  if (!videoSource) videoSource = SCHEDULE_GUIDE_VIDEO_URL;
+
+  let sent = 0;
+  let blocked = 0;
+  let failed = 0;
+  let lastError = "";
+
+  const sendVideoToTarget = async (u) => {
+    const markup = isGroupRecord(u) ? groupMarkup : privateMarkup;
+    const extra = u.threadId ? { message_thread_id: u.threadId } : {};
+    let r = await sendVideoMsg(env, u.id, videoSource, caption, markup, extra);
+    if ((!r || !r.ok) && videoSource.startsWith("http")) {
+      r = await sendVideoMultipart(env, u.id, SCHEDULE_GUIDE_VIDEO_URL, caption, markup, extra);
+    }
+    if (r && r.ok) {
+      sent += 1;
+      const fid = r.result && r.result.video && r.result.video.file_id;
+      if (!videoCached && fid) {
+        videoSource = String(fid);
+        videoCached = true;
+        await putEdgeCache("sched_guide_video_id_v1", { fileId: videoSource }, 3600);
+        if (env && env.SUBSCRIBERS_KV) {
+          await env.SUBSCRIBERS_KV.put(SCHEDULE_GUIDE_VIDEO_KV_KEY, videoSource).catch(() => {});
+        }
+      }
+      return;
+    }
+
+    const desc = String((r && r.description) || "").toLowerCase();
+    const migrateId = r && r.parameters && r.parameters.migrate_to_chat_id;
+    if (migrateId) {
+      await migrateSubscriberChat(env, u.id, migrateId, u.name || "");
+      const rMig = await sendVideoMsg(env, String(migrateId), videoSource, caption, markup);
+      if (rMig && rMig.ok) { sent += 1; return; }
+    }
+    if (u.threadId && (desc.includes("thread not found") || desc.includes("topic_closed") || desc.includes("topic closed"))) {
+      await setGroupTopic(env, u.id, null);
+      const rFb = await sendVideoMsg(env, u.id, videoSource, caption, markup);
+      if (rFb && rFb.ok) { sent += 1; return; }
+    }
+    if (
+      desc.includes("blocked") ||
+      desc.includes("deactivated") ||
+      desc.includes("chat not found") ||
+      desc.includes("kicked") ||
+      desc.includes("not a member") ||
+      desc.includes("upgraded to a supergroup")
+    ) {
+      await setUserSubscription(env, u.id, false, true);
+      blocked += 1;
+      return;
+    }
+    failed += 1;
+    lastError = String((r && r.description) || "sendVideo failed");
+  };
+
+  // Gửi tuần tự cho đến khi cache được video file_id (thường ngay mục tiêu đầu tiên), sau đó gửi song song tức thì
+  let idx = 0;
+  while (idx < targets.length && !videoCached) {
+    await sendVideoToTarget(targets[idx]);
+    idx += 1;
+  }
+  const rest = targets.slice(idx);
+  for (let i = 0; i < rest.length; i += 15) {
+    const batch = rest.slice(i, i + 15);
+    await Promise.all(batch.map((u) => sendVideoToTarget(u)));
+  }
+
+  return {
+    ok: true,
+    total: targets.length,
+    sent,
+    blocked,
+    failed,
+    videoCached,
+    lastError,
+  };
+}
+
 function isGroupChat(chat) {
   return Boolean(chat && (chat.type === "group" || chat.type === "supergroup"));
 }
@@ -5174,6 +5291,25 @@ export default {
       await env.SUBSCRIBERS_KV.put("announce:sched_v120_done", JSON.stringify(receipt)).catch(() => {});
       return apiJsonResponse(receipt, 200, 0);
     }
+    if (url.pathname === "/api/admin/announce-video-once" && request.method === "POST") {
+      if (!env || !env.SUBSCRIBERS_KV || !env.BOT_TOKEN) {
+        return apiJsonResponse({ ok: false, error: "Server not configured" }, 500, 0);
+      }
+      const token = String(request.headers.get("X-Once-Token") || "").trim();
+      const expected = String((await env.SUBSCRIBERS_KV.get("once:announce_video_v120").catch(() => "")) || "").trim();
+      if (!token || !expected || token !== expected) {
+        return apiJsonResponse({ ok: false, error: "Forbidden" }, 403, 0);
+      }
+      await env.SUBSCRIBERS_KV.delete("once:announce_video_v120").catch(() => {});
+      const alreadyDone = await env.SUBSCRIBERS_KV.get("announce:video_v120_done", { type: "json" }).catch(() => null);
+      if (alreadyDone && alreadyDone.done) {
+        return apiJsonResponse({ ok: true, alreadySent: true, ...alreadyDone }, 200, 0);
+      }
+      const stat = await runScheduleVideoBroadcast(env);
+      const receipt = { done: true, at: new Date().toISOString(), ...stat };
+      await env.SUBSCRIBERS_KV.put("announce:video_v120_done", JSON.stringify(receipt)).catch(() => {});
+      return apiJsonResponse(receipt, 200, 0);
+    }
     if (url.pathname === "/api/subscribers" && request.method === "GET") {
       if (!env.BOT_TOKEN) return new Response("Missing token", { status: 500 });
       const expected = await sha256Hex(`${env.BOT_TOKEN}:subscribers`);
@@ -5240,4 +5376,6 @@ export {
   sendScheduleGuideVideo,
   buildScheduleFeatureAnnouncementCaption,
   runScheduleFeatureAnnouncement,
+  buildScheduleVideoBroadcastCaption,
+  runScheduleVideoBroadcast,
 };
