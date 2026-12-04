@@ -3626,8 +3626,64 @@ function parseVnDayOfWeek(text, allowBareNumber = false) {
   return 0;
 }
 
+function normalizeHubText(str) {
+  return String(str || "")
+    .replace(/\u00D0/g, "Đ")
+    .replace(/\u00F0/g, "đ")
+    .replace(WS_RE, " ")
+    .trim();
+}
+
+function formatHubCampus(rawCampus) {
+  const s = normalizeHubText(rawCampus);
+  if (!s) return "";
+  if (/36\s*(?:TTĐ|Tôn\s*Thất\s*Đạm)/i.test(s)) return "Q1 · 36 Tôn Thất Đạm";
+  if (/56\s*Hoàng\s*Diệu|Thủ\s*Đức|\bTĐ\b/i.test(s)) return "Thủ Đức · 56 Hoàng Diệu 2";
+  if (/Hàm\s*Nghi/i.test(s)) return "Q1 · Hàm Nghi";
+  if (/online/i.test(s)) return "Học Online";
+  return s;
+}
+
+function extractBalancedHtmlTables(html) {
+  const src = String(html || "");
+  const tokenRe = /<(\/?)table\b[^>]*>/gi;
+  const stack = [];
+  const results = [];
+  let m;
+  while ((m = tokenRe.exec(src)) !== null) {
+    if (!m[1]) {
+      stack.push({ start: m.index, depth: stack.length });
+    } else if (stack.length > 0) {
+      const open = stack.pop();
+      results.push({
+        html: src.slice(open.start, tokenRe.lastIndex),
+        depth: open.depth,
+        start: open.start,
+      });
+    }
+  }
+  // Ưu tiên bảng trong cùng (lá) trước bảng bọc ngoài để tránh bảng layout che mất grvHocphandangky!
+  results.sort((a, b) => (b.depth - a.depth) || (a.start - b.start));
+  return results.map((r) => r.html);
+}
+
 function detectSessionAndTime(text, fallbackSession = "morning") {
   const norm = stripAccents(text).toLowerCase();
+
+  // Kiểm tra giờ bắt đầu tường minh dạng 7H00 - 11h05, 13H00 - 17h05, 18:00...
+  const explicitTime = norm.match(/\b(\d{1,2})\s*[:hg]\s*(\d{2})\b/);
+  if (explicitTime) {
+    const h = parseInt(explicitTime[1], 10);
+    if (h >= 6 && h < 12) {
+      return { session: "morning", sessionLabel: "Ca Sáng", startHour: SCHEDULE_MORNING_HOUR, startMinute: SCHEDULE_MORNING_MIN };
+    }
+    if (h >= 12 && h < 17) {
+      return { session: "afternoon", sessionLabel: "Ca Chiều", startHour: SCHEDULE_AFTERNOON_HOUR, startMinute: SCHEDULE_AFTERNOON_MIN };
+    }
+    if (h >= 17 && h <= 22) {
+      return { session: "evening", sessionLabel: "Ca Tối", startHour: SCHEDULE_EVENING_HOUR, startMinute: SCHEDULE_EVENING_MIN };
+    }
+  }
 
   // Kiểm tra buổi/ca rõ ràng (Sáng = 07:00, Chiều = 13:00 theo quy ước HUB)
   const hasMorningWord = /\b(?:ca\s*s(?:ang)?\b|buoi\s*sang|\bsang\b|0?7[:hg]00|0?6[:hg]30)/.test(norm);
@@ -3869,9 +3925,17 @@ function dedupeScheduleClasses(rawList) {
     const key = `${nameKey}|${raw.dayOfWeek}|${raw.startHour}:${raw.startMinute}|${raw.startDate || ""}|${raw.endDate || ""}`;
     if (seen.has(key)) {
       const prev = seen.get(key);
-      if (!prev.room && raw.room) prev.room = raw.room;
-      if (!prev.campus && raw.campus) prev.campus = raw.campus;
-      if (!prev.courseCode && raw.courseCode) prev.courseCode = raw.courseCode;
+      if (raw.room) {
+        const cleanNewRoom = normalizeHubText(raw.room);
+        const existingRooms = prev.room ? prev.room.split(/\s*\/\s*/).filter(Boolean) : [];
+        if (cleanNewRoom && !existingRooms.includes(cleanNewRoom)) {
+          existingRooms.push(cleanNewRoom);
+          prev.room = existingRooms.join(" / ");
+        }
+      }
+      if (!prev.campus && raw.campus) prev.campus = normalizeHubText(raw.campus);
+      if (!prev.courseCode && raw.courseCode) prev.courseCode = normalizeHubText(raw.courseCode);
+      if (!prev.note && raw.note) prev.note = normalizeHubText(raw.note).slice(0, 140);
       continue;
     }
     const rec = makeClassRecord(raw, out.length);
@@ -3881,10 +3945,130 @@ function dedupeScheduleClasses(rawList) {
   out.sort((a, b) => {
     if (a.dayOfWeek !== b.dayOfWeek) return a.dayOfWeek - b.dayOfWeek;
     if (a.startHour !== b.startHour) return a.startHour - b.startHour;
-    return String(a.startDate || "").localeCompare(String(b.startDate || ""));
+    return String(a.startDate || "").localeCompare(String(b.startDate || "")) ||
+      String(a.courseName || "").localeCompare(String(b.courseName || ""));
   });
   out.forEach((c, i) => { c.id = `cls_${i + 1}`; });
   return out;
+}
+
+function parseOnlineHubPrintTable(tables, fullHtml, defaultYear) {
+  const found = [];
+  const targetTables = tables.filter((t) => {
+    if (/id\s*=\s*["']?grvHocphandangky["']?/i.test(t)) return true;
+    const firstTr = (t.match(/<tr\b[\s\S]*?<\/tr>/i) || [""])[0];
+    const h = stripAccents(cleanText(firstTr)).toLowerCase();
+    return h.includes("ma lop hoc phan") && h.includes("ten hoc phan") && h.includes("thong tin");
+  });
+  if (!targetTables.length) return found;
+
+  for (const tbl of targetTables) {
+    const trMatches = tbl.match(/<tr\b[\s\S]*?<\/tr>/gi) || [];
+    if (trMatches.length < 2) continue;
+
+    // Xác định chỉ số cột linh hoạt từ dòng tiêu đề
+    const matrix = extractHtmlTableMatrix(tbl);
+    if (matrix.length < 2) continue;
+    const hdr = matrix[0];
+    const cols = { code: -1, name: -1, info: -1, lecturer: -1, startDate: -1, endDate: -1 };
+    for (let c = 0; c < hdr.length; c++) {
+      const h = stripAccents(hdr[c] ? hdr[c].text : "").toLowerCase();
+      if (cols.code < 0 && /ma lop|ma hoc phan|ma hp/.test(h)) cols.code = c;
+      if (cols.name < 0 && /ten hoc phan|ten mon/.test(h)) cols.name = c;
+      if (cols.info < 0 && /thong tin/.test(h)) cols.info = c;
+      if (cols.lecturer < 0 && /giang vien/.test(h)) cols.lecturer = c;
+      if (cols.startDate < 0 && /ngay\s*bat\s*dau|tu\s*ngay/.test(h)) cols.startDate = c;
+      if (cols.endDate < 0 && /ngay\s*ket\s*thuc|den\s*ngay/.test(h)) cols.endDate = c;
+    }
+
+    for (let r = 1; r < matrix.length; r++) {
+      const row = matrix[r];
+      const trHtml = trMatches[r] || "";
+
+      // Ưu tiên trích trực tiếp từ ASP.NET span ID chuẩn của online.hub.edu.vn/Print_.aspx
+      const readSpan = (prefix) => {
+        const re = new RegExp(`<span[^>]+id\\s*=\\s*["'][^"']*${prefix}[^"']*["'][^>]*>([\\s\\S]*?)<\\/span>`, "i");
+        const m = trHtml.match(re);
+        return m ? m[1] : "";
+      };
+
+      const rawCode = readSpan("lblScheduleStudyUnitAlias") || (cols.code >= 0 && row[cols.code] ? row[cols.code].html : "");
+      const rawName = readSpan("lblCurriculumName") || (cols.name >= 0 && row[cols.name] ? row[cols.name].html : "");
+      const rawInfos = readSpan("lblInfos") || (cols.info >= 0 && row[cols.info] ? row[cols.info].html : "");
+      const rawLecturer = readSpan("lblProfessorName") || (cols.lecturer >= 0 && row[cols.lecturer] ? row[cols.lecturer].html : "");
+      const rawBegin = readSpan("lblBeginDate") || (cols.startDate >= 0 && row[cols.startDate] ? row[cols.startDate].html : "");
+      const rawEnd = readSpan("lblEndDate") || (cols.endDate >= 0 && row[cols.endDate] ? row[cols.endDate].html : "");
+
+      const courseCode = normalizeHubText(cleanText(rawCode));
+      const courseName = normalizeHubText(cleanText(rawName))
+        .replace(/\(\s*\)\s*$/g, "")
+        .trim();
+      if (!courseName || courseName.length < 2) continue;
+
+      const lecturer = normalizeHubText(cleanText(rawLecturer));
+      const startDate = parseSingleDateFromText(cleanText(rawBegin), defaultYear);
+      const endDate = parseSingleDateFromText(cleanText(rawEnd), defaultYear);
+
+      // Tách từng dòng lịch học trong cột "Thông tin" theo <br> / newline
+      // Định dạng chuẩn Online HUB: "Thứ Hai,7H00 - 11h05,TTD404,36 Tôn Thất Đạm - Q1 - TPHCM"
+      const infoLines = String(rawInfos || "")
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/(?:p|div|li)>/gi, "\n")
+        .replace(/<[^>]+>/g, " ")
+        .split("\n")
+        .map((ln) => normalizeHubText(decodeEntities(ln)))
+        .filter((ln) => ln.length >= 4);
+
+      for (const ln of infoLines) {
+        const parts = ln.split(",").map((p) => normalizeHubText(p)).filter(Boolean);
+        let dayOfWeek = 0;
+        let timePart = "";
+        let room = "";
+        let campus = "";
+
+        if (parts.length >= 2) {
+          dayOfWeek = parseVnDayOfWeek(parts[0]);
+          timePart = parts[1] || "";
+          if (parts.length >= 3) {
+            room = normalizeHubText(parts[2]).replace(/^(?:Phòng|P\.?)\s*/i, "").trim();
+          }
+          if (parts.length >= 4) {
+            campus = formatHubCampus(parts.slice(3).join(", "));
+          }
+        }
+        if (dayOfWeek < 2 || dayOfWeek > 8) {
+          dayOfWeek = parseVnDayOfWeek(ln);
+        }
+        if (dayOfWeek < 2 || dayOfWeek > 8) continue;
+
+        const sess = detectSessionAndTime(timePart || ln, "morning");
+        if (!room || !campus) {
+          const fallbackLoc = extractRoomAndCampus(ln);
+          if (!room) room = normalizeHubText(fallbackLoc.room);
+          if (!campus) campus = formatHubCampus(fallbackLoc.campus);
+        }
+
+        const noteParts = [];
+        if (lecturer) noteParts.push(`GV: ${lecturer}`);
+
+        found.push({
+          courseCode,
+          courseName,
+          dayOfWeek,
+          session: sess.session,
+          startHour: sess.startHour,
+          startMinute: sess.startMinute,
+          room,
+          campus,
+          startDate,
+          endDate,
+          excludedDates: parseExcludedDates(ln, defaultYear),
+          note: noteParts.join(" · "),
+        });
+      }
+    }
+  }
+  return found;
 }
 
 function parseGridTables(tables, defaultYear) {
@@ -4018,7 +4202,7 @@ function parseFlatTables(tables, defaultYear) {
       }
       if (cols.code < 0 && /\b(?:ma lhp|ma hp|ma hoc phan|ma lop|ma mon)\b/.test(h)) cols.code = c;
       if (cols.name < 0 && /\b(?:ten hoc phan|ten mon|hoc phan|mon hoc)\b/.test(h)) cols.name = c;
-      if (cols.schedule < 0 && /\b(?:lich hoc|ca \/ thu|thu \/ tiet|thong tin lich)\b/.test(h)) cols.schedule = c;
+      if (cols.schedule < 0 && /\b(?:lich hoc|ca \/ thu|thu \/ tiet|thong tin lich|thong tin)\b/.test(h)) cols.schedule = c;
       if (cols.day < 0 && /\b(?:thu)\b/.test(h) && !/lich hoc/.test(h)) cols.day = c;
       if (cols.period < 0 && /\b(?:tiet|gio hoc)\b/.test(h) && !/tc \/ tiet/.test(h)) cols.period = c;
       if (cols.session < 0 && /\b(?:ca hoc|buoi|ca)\b/.test(h) && !/ca thi/.test(h)) cols.session = c;
@@ -4068,7 +4252,9 @@ function parseFlatTables(tables, defaultYear) {
       if (schedCell && schedCell.html) {
         const subItems = /<li\b/i.test(schedCell.html)
           ? (schedCell.html.match(/<li\b[\s\S]*?<\/li>/gi) || [schedCell.html])
-          : [schedCell.html];
+          : (/<br\s*\/?>/i.test(schedCell.html)
+            ? schedCell.html.split(/<br\s*\/?>/i).filter((s) => cleanText(s).length >= 4)
+            : [schedCell.html]);
 
         const cellRange = parseDateRangeFromText(schedCell.text, defaultYear);
         const effStart = rowStartDate || cellRange.startDate;
@@ -4175,28 +4361,58 @@ function parseClassItemBlocks(html, defaultYear) {
   return found;
 }
 
-function parseScheduleHtml(rawHtml, fileName = "lich_hoc.htm") {
+function parseScheduleHtml(rawHtml, fileName = "lich_hoc.htm", nowMs = Date.now()) {
   const html = String(rawHtml || "")
     .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
     .replace(/<style\b[\s\S]*?<\/style>/gi, " ");
   const defaultYear = detectDocumentYear(html);
-  const tables = html.match(/<table\b[\s\S]*?<\/table>/gi) || [];
+  const tables = extractBalancedHtmlTables(html);
 
+  const mTerm = html.match(/id\s*=\s*["']?lblYearterm["']?[^>]*>([\s\S]*?)<\/span>/i);
+  const semester = mTerm ? normalizeHubText(cleanText(mTerm[1])) : "";
+
+  // Ưu tiên 0: Tệp in chuẩn từ Online HUB (Print_.aspx / grvHocphandangky)
+  let format = "online_hub_print";
+  let parsed = parseOnlineHubPrintTable(tables, html, defaultYear);
   // Ưu tiên 1: Bảng lưới Thời khóa biểu theo Thứ 2..CN
-  let parsed = parseGridTables(tables, defaultYear);
+  if (!parsed.length) {
+    format = "grid_table";
+    parsed = parseGridTables(tables, defaultYear);
+  }
   // Ưu tiên 2: Bảng danh sách môn học theo cột (PSC UIS / Excel .htm / Master Table)
   if (!parsed.length) {
+    format = "flat_table";
     parsed = parseFlatTables(tables, defaultYear);
   }
   // Ưu tiên 3: Khối thẻ .class-item
   if (!parsed.length) {
+    format = "class_blocks";
     parsed = parseClassItemBlocks(html, defaultYear);
   }
 
-  const classes = dedupeScheduleClasses(parsed);
+  const allClasses = dedupeScheduleClasses(parsed);
+  const vnNow = new Date(nowMs + VN_OFFSET);
+  const todayIso = isoDateFromParts(vnNow.getUTCFullYear(), vnNow.getUTCMonth() + 1, vnNow.getUTCDate());
+
+  const activeClasses = allClasses.filter((c) => !c.endDate || c.endDate >= todayIso);
+  const endedClasses = allClasses.filter((c) => c.endDate && c.endDate < todayIso);
+  const endedCourseNames = [...new Set(endedClasses.map((c) => c.courseName))];
+
+  // Nếu có các môn đang học / sắp học thì ưu tiên lọc gọn các môn còn hiệu lực (tránh lẫn môn đã kết thúc đầu kỳ).
+  // Trường hợp toàn bộ file là học kỳ cũ đã kết thúc hết, giữ nguyên allClasses để người dùng vẫn xem được.
+  const classes = (activeClasses.length > 0 ? activeClasses : allClasses).map((c, idx) => ({
+    ...c,
+    id: `cls_${idx + 1}`,
+  }));
+
   return {
     fileName: String(fileName || "lich_hoc.htm").slice(0, 80),
+    format,
+    semester,
     defaultYear,
+    totalParsedCount: allClasses.length,
+    endedCourseCount: activeClasses.length > 0 ? endedCourseNames.length : 0,
+    endedCourses: activeClasses.length > 0 ? endedCourseNames : [],
     classes,
   };
 }
@@ -4338,8 +4554,12 @@ function scheduleHomeView(record, mode = "home") {
       LINE,
       "Chưa có lịch học được lưu.",
       "",
-      "<b>Cách thêm lịch học (riêng tư cho riêng bạn):</b>",
-      "• Gửi trực tiếp tệp <code>.htm</code> hoặc <code>.html</code> thời khóa biểu vào khung chat này.",
+      "<b>Cách lấy tệp lịch học .htm từ Online HUB:</b>",
+      "1. Đăng nhập <b>Online HUB</b> → mục <b>Thời khóa biểu - Lịch thi</b>.",
+      "2. Bấm <b>In thời khóa biểu</b> → bấm <b>Cancel</b> để giữ trang danh sách.",
+      "3. Chuột phải chọn <b>Save as (Ctrl+S)</b> lưu tệp <code>Print_.htm</code>.",
+      "4. Gửi trực tiếp tệp <code>.htm</code> / <code>.html</code> đó vào khung chat riêng này.",
+      "",
       "• Quy ước giờ vào lớp: <b>Ca Sáng 07:00</b> · <b>Ca Chiều 13:00</b>.",
       "• Tự động nhắc riêng trước <b>12 tiếng</b> và trước <b>30 phút</b>.",
     ].join("\n");
@@ -4352,15 +4572,17 @@ function scheduleHomeView(record, mode = "home") {
   }
 
   const enabled = record.enabled !== false;
-  const upcoming = generateUpcomingOccurrences(record.classes, Date.now(), mode === "week" ? 14 : 60, 12);
+  const upcoming = generateUpcomingOccurrences(record.classes, Date.now(), mode === "week" ? 14 : 90, 14);
   const vnNow = new Date(Date.now() + VN_OFFSET);
   const todayIso = isoDateFromParts(vnNow.getUTCFullYear(), vnNow.getUTCMonth() + 1, vnNow.getUTCDate());
   const tomDate = new Date(Date.UTC(vnNow.getUTCFullYear(), vnNow.getUTCMonth(), vnNow.getUTCDate()) + 86400 * 1000);
   const tomorrowIso = isoDateFromParts(tomDate.getUTCFullYear(), tomDate.getUTCMonth() + 1, tomDate.getUTCDate());
 
+  const termTag = record.semester ? ` · <code>${escapeHtml(record.semester)}</code>` : "";
+  const endedNote = record.endedCourseCount > 0 ? ` (+${record.endedCourseCount} môn đã xong)` : "";
   const lines = [
-    "<b>Lịch học cá nhân</b>",
-    `Nhắc giờ: ${enabled ? "🟢 <b>Đang bật</b> (12h &amp; 30p)" : "🔕 <b>Đang tắt</b>"} · ${record.classes.length} lịch`,
+    `<b>Lịch học cá nhân</b>${termTag}`,
+    `Nhắc giờ: ${enabled ? "🟢 <b>Đang bật</b> (12h &amp; 30p)" : "🔕 <b>Đang tắt</b>"} · ${record.classes.length} buổi/tuần${endedNote}`,
     LINE,
   ];
 
@@ -4386,21 +4608,27 @@ function scheduleHomeView(record, mode = "home") {
       }
     }
   } else if (mode === "all") {
-    lines.push("<b>Danh sách môn học đã nhập</b>");
-    for (const c of record.classes.slice(0, 15)) {
+    lines.push("<b>Danh sách môn học đang theo dõi</b>");
+    for (const c of record.classes.slice(0, 25)) {
       const loc = [c.room ? `P.${c.room}` : "", c.campus].filter(Boolean).join(" · ");
       const range = c.startDate
         ? (c.startDate === c.endDate ? ` · ${vnDisplayDateFromIso(c.startDate)}` : ` · ${vnDisplayDateFromIso(c.startDate)}–${vnDisplayDateFromIso(c.endDate)}`)
         : "";
       lines.push(`• <b>${c.dayLabel} ${c.timeLabel}</b> — ${escapeHtml(c.courseName)}`);
-      if (loc || range) lines.push(`   <code>${escapeHtml(c.courseCode || c.sessionLabel)}</code>${loc ? ` · ${escapeHtml(loc)}` : ""}${range}`);
+      if (loc || range || c.note) {
+        const meta = [c.courseCode ? `<code>${escapeHtml(c.courseCode)}</code>` : `<code>${c.sessionLabel}</code>`, loc ? escapeHtml(loc) : "", range ? range.slice(3) : ""].filter(Boolean).join(" · ");
+        lines.push(`   ${meta}`);
+      }
+    }
+    if (record.endedCourseCount > 0) {
+      lines.push("", `📦 Đã tự lọc gọn <b>${record.endedCourseCount} học phần đã kết thúc</b> trước hôm nay.`);
     }
   } else {
     lines.push("<b>Các buổi học sắp tới</b>");
     if (!upcoming.length) {
-      lines.push("• Không có buổi học sắp tới trong 60 ngày.");
+      lines.push("• Không có buổi học sắp tới trong 90 ngày.");
     } else {
-      for (const o of upcoming.slice(0, 6)) {
+      for (const o of upcoming.slice(0, 7)) {
         const loc = [o.room ? `P.${o.room}` : "", o.campus].filter(Boolean).join(" · ");
         lines.push(`• <b>${o.dayLabel} ${o.dateLabel} · ${o.timeLabel}</b> — ${escapeHtml(o.courseName)}${loc ? ` (${escapeHtml(loc)})` : ""}`);
       }
@@ -4557,6 +4785,8 @@ async function handleScheduleDocumentUpload(msg, env) {
     const record = {
       chatId: String(chatId),
       fileName: parsed.fileName,
+      semester: parsed.semester || "",
+      endedCourseCount: parsed.endedCourseCount || 0,
       uploadedAt: new Date().toISOString(),
       enabled: true,
       classes: parsed.classes,
@@ -4565,7 +4795,9 @@ async function handleScheduleDocumentUpload(msg, env) {
     await saveUserSchedule(env, chatId, record);
 
     const view = scheduleHomeView(record, "home");
-    const banner = `✅ <b>Đã nhập ${parsed.classes.length} lịch học từ</b> <code>${escapeHtml(parsed.fileName)}</code>\n` +
+    const termPart = parsed.semester ? ` (${escapeHtml(parsed.semester)})` : "";
+    const endedPart = parsed.endedCourseCount > 0 ? ` · bỏ qua ${parsed.endedCourseCount} môn đã kết thúc` : "";
+    const banner = `✅ <b>Đã nhập ${parsed.classes.length} lịch học${termPart} từ</b> <code>${escapeHtml(parsed.fileName)}</code>${endedPart}\n` +
       "Hệ thống sẽ nhắc riêng bạn trước <b>12 tiếng</b> và <b>30 phút</b> (Sáng <b>07:00</b> · Chiều <b>13:00</b>).\n\n";
     if (waitId) await editMsg(env, chatId, waitId, banner + view.text, view.markup);
     else await sendMsg(env, chatId, banner + view.text, view.markup);
@@ -4596,12 +4828,17 @@ async function handleApiScheduleParse(request) {
       return apiJsonResponse({ ok: false, error: "Tệp .htm vượt quá giới hạn 5 MB" }, 413, 0);
     }
     const parsed = parseScheduleHtml(html, fileName);
-    const upcoming = generateUpcomingOccurrences(parsed.classes, Date.now(), 60, 40);
+    const upcoming = generateUpcomingOccurrences(parsed.classes, Date.now(), 90, 40);
     return apiJsonResponse({
       ok: true,
       fileName: parsed.fileName,
+      format: parsed.format,
+      semester: parsed.semester,
       defaultYear: parsed.defaultYear,
       count: parsed.classes.length,
+      totalParsedCount: parsed.totalParsedCount,
+      endedCourseCount: parsed.endedCourseCount,
+      endedCourses: parsed.endedCourses,
       morningStart: "07:00",
       afternoonStart: "13:00",
       reminderOffsetsMin: [720, 30],
