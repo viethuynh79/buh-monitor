@@ -41,6 +41,10 @@ const DEADLINE_RE = /(?:hạn\s+cuối|trước\s+ngày|đến\s+hết\s+ngày|c
 
 const AUTHOR_NAME = "Huynh Viet";
 const AUTHOR_FB_URL = "https://www.facebook.com/profile.php?id=61591547874181";
+const SCHEDULE_GUIDE_VIDEO_URL = "https://github.com/viethuynh79/buh-monitor/releases/download/v1.2.0/HUB-News-Huong-Dan-Lich-Hoc-Telegram-1080p60.mp4";
+const SCHEDULE_RESULT_PHOTO_URL = "https://github.com/viethuynh79/buh-monitor/releases/download/v1.2.0/HUB-News-Lich-Hoc-Ket-Qua.jpg";
+const SCHEDULE_GUIDE_VIDEO_KV_KEY = "media:sched_guide_video_id_v1";
+const SCHEDULE_RESULT_PHOTO_KV_KEY = "media:sched_result_photo_id_v1";
 
 const SOURCES = [
   {
@@ -1152,6 +1156,230 @@ async function sendPhotoMsg(env, chatId, photoFileId, caption, replyMarkup = nul
   if (!payload.message_thread_id) delete payload.message_thread_id;
   if (replyMarkup) payload.reply_markup = replyMarkup;
   return await tgApi(env, "sendPhoto", payload);
+}
+
+async function sendPhotoMultipart(env, chatId, photoUrl, caption, replyMarkup = null, extra = {}) {
+  try {
+    const resp = await fetch(photoUrl, { redirect: "follow", headers: { "User-Agent": UA } });
+    if (!resp.ok) return { ok: false, description: `Photo download HTTP ${resp.status}` };
+    const blob = new Blob([await resp.arrayBuffer()], { type: "image/jpeg" });
+    const form = new FormData();
+    form.append("chat_id", String(chatId));
+    form.append("photo", blob, "HUB-News-Lich-Hoc-Ket-Qua.jpg");
+    form.append("caption", String(caption || "").slice(0, 1020));
+    form.append("parse_mode", "HTML");
+    if (extra && extra.message_thread_id) form.append("message_thread_id", String(extra.message_thread_id));
+    if (replyMarkup) form.append("reply_markup", JSON.stringify(replyMarkup));
+    const tgRes = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, {
+      method: "POST",
+      body: form,
+    });
+    return await tgRes.json().catch(() => ({ ok: false, description: "Invalid JSON" }));
+  } catch (e) {
+    return { ok: false, description: String((e && e.message) || e) };
+  }
+}
+
+async function sendVideoMsg(env, chatId, video, caption = "", replyMarkup = null, extra = {}) {
+  const payload = Object.assign(
+    {
+      chat_id: chatId,
+      video,
+      caption: String(caption || "").slice(0, 1020),
+      parse_mode: "HTML",
+      supports_streaming: true,
+      width: 1920,
+      height: 1080,
+      duration: 34,
+    },
+    extra
+  );
+  if (!payload.message_thread_id) delete payload.message_thread_id;
+  if (replyMarkup) payload.reply_markup = replyMarkup;
+  return await tgApi(env, "sendVideo", payload);
+}
+
+async function sendVideoMultipart(env, chatId, videoUrl, caption = "", replyMarkup = null, extra = {}) {
+  try {
+    const resp = await fetch(videoUrl, { redirect: "follow", headers: { "User-Agent": UA } });
+    if (!resp.ok) return { ok: false, description: `Video download HTTP ${resp.status}` };
+    const blob = new Blob([await resp.arrayBuffer()], { type: "video/mp4" });
+    const form = new FormData();
+    form.append("chat_id", String(chatId));
+    form.append("video", blob, "HUB-News-Huong-Dan-Lich-Hoc.mp4");
+    form.append("caption", String(caption || "").slice(0, 1020));
+    form.append("parse_mode", "HTML");
+    form.append("supports_streaming", "true");
+    form.append("width", "1920");
+    form.append("height", "1080");
+    form.append("duration", "34");
+    if (extra && extra.message_thread_id) form.append("message_thread_id", String(extra.message_thread_id));
+    if (replyMarkup) form.append("reply_markup", JSON.stringify(replyMarkup));
+    const tgRes = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendVideo`, {
+      method: "POST",
+      body: form,
+    });
+    return await tgRes.json().catch(() => ({ ok: false, description: "Invalid JSON" }));
+  } catch (e) {
+    return { ok: false, description: String((e && e.message) || e) };
+  }
+}
+
+function scheduleGuideVideoCaption() {
+  return [
+    "🎬 <b>Video hướng dẫn: Lịch học cá nhân (12 tiếng &amp; 30 phút)</b>",
+    "Xem nhanh 6 bước tải tệp <code>Print_.htm</code> từ Online HUB và gửi vào BOT.",
+    "⚠️ <b>Lưu ý bước cuối:</b> Sau khi nạp xong, nhớ bấm <b>📚 Tất cả môn</b> kiểm tra đủ lịch và giữ <b>Nhắc giờ: Đang bật</b> để BOT không bỏ sót thông báo.",
+  ].join("\n");
+}
+
+async function sendScheduleGuideVideo(env, chatId, extra = {}) {
+  if (!env || !env.BOT_TOKEN || !chatId) return { ok: false, description: "Missing env/chatId" };
+  const caption = scheduleGuideVideoCaption();
+  let cachedId = "";
+  try {
+    const edgeHit = await getEdgeCache("sched_guide_video_id_v1");
+    if (edgeHit && typeof edgeHit.fileId === "string" && edgeHit.fileId) {
+      cachedId = edgeHit.fileId;
+    } else if (env.SUBSCRIBERS_KV) {
+      cachedId = String((await env.SUBSCRIBERS_KV.get(SCHEDULE_GUIDE_VIDEO_KV_KEY).catch(() => "")) || "").trim();
+      if (cachedId) await putEdgeCache("sched_guide_video_id_v1", { fileId: cachedId }, 3600);
+    }
+  } catch (_) {}
+
+  if (cachedId) {
+    const rCached = await sendVideoMsg(env, chatId, cachedId, caption, null, extra);
+    if (rCached && rCached.ok) return rCached;
+  }
+
+  let r = await sendVideoMsg(env, chatId, SCHEDULE_GUIDE_VIDEO_URL, caption, null, extra);
+  if (!r || !r.ok) {
+    r = await sendVideoMultipart(env, chatId, SCHEDULE_GUIDE_VIDEO_URL, caption, null, extra);
+  }
+  const newFileId = r && r.ok && r.result && r.result.video && r.result.video.file_id;
+  if (newFileId) {
+    await putEdgeCache("sched_guide_video_id_v1", { fileId: newFileId }, 3600);
+    if (env.SUBSCRIBERS_KV) {
+      await env.SUBSCRIBERS_KV.put(SCHEDULE_GUIDE_VIDEO_KV_KEY, String(newFileId)).catch(() => {});
+    }
+  }
+  return r;
+}
+
+function buildScheduleFeatureAnnouncementCaption() {
+  return [
+    "📣 <b>TÍNH NĂNG MỚI · LỊCH HỌC CÁ NHÂN</b>",
+    LINE,
+    `<b>${BOT_BRAND}</b> vừa ra mắt chức năng <b>Lịch học cá nhân</b> — tự động nhắc riêng từng sinh viên trước <b>12 tiếng</b> và <b>30 phút</b> trước giờ vào lớp (Ca Sáng <b>07:00</b> · Ca Chiều <b>13:00</b>).`,
+    "",
+    "<b>Cách sử dụng nhanh (4 bước):</b>",
+    "1. Đăng nhập <b>Online HUB</b> → mục <b>Thời khóa biểu - Lịch thi</b>.",
+    "2. Chọn đúng học kỳ → bấm <b>In thời khóa biểu</b> → bấm <b>Cancel</b> đóng hộp thoại in.",
+    "3. Chuột phải chọn <b>Save as (Ctrl+S)</b> lưu tệp <code>Print_.htm</code>.",
+    "4. Gửi trực tiếp tệp <code>Print_.htm</code> vào tin nhắn riêng với <b>@viethubnews_bot</b>.",
+    "",
+    "⚠️ <b>LƯU Ý BƯỚC CUỐI BẮT BUỘC:</b>",
+    "Sau khi nạp xong, hãy bấm nút <b>📚 Tất cả môn</b> để kiểm tra đầy đủ tất cả các môn học và đảm bảo <b>Nhắc giờ: Đang bật</b> — nếu quên bước này mà thiếu môn hoặc tắt nhắc thì BOT sẽ không thông báo!",
+    "",
+    "👇 Ảnh trên là kết quả thực tế. Bấm nút bên dưới để mở ngay kèm video hướng dẫn chi tiết.",
+  ].join("\n");
+}
+
+function buildScheduleFeatureAnnouncementPlain() {
+  return [
+    "TÍNH NĂNG MỚI: LỊCH HỌC CÁ NHÂN (NHẮC TRƯỚC 12 TIẾNG & 30 PHÚT)",
+    "HUB News vừa ra mắt chức năng Lịch học cá nhân — tự động nhắc riêng từng sinh viên trước 12 tiếng và 30 phút trước giờ vào lớp (Ca Sáng 07:00, Ca Chiều 13:00).",
+    "Cách sử dụng: (1) Đăng nhập Online HUB → Thời khóa biểu - Lịch thi; (2) Chọn đúng học kỳ → bấm In thời khóa biểu → bấm Cancel đóng hộp thoại in; (3) Chuột phải chọn Save as (Ctrl+S) lưu tệp Print_.htm; (4) Gửi tệp Print_.htm vào chat riêng với @viethubnews_bot hoặc nhập trong ứng dụng HUB News.",
+    "LƯU Ý BƯỚC CUỐI BẮT BUỘC: Sau khi nạp xong, nhớ bấm Tất cả môn để kiểm tra đầy đủ danh sách môn học và đảm bảo Nhắc giờ đang bật — nếu quên bước này mà thiếu môn hoặc tắt nhắc thì BOT sẽ không thông báo!",
+  ].join("\n\n");
+}
+
+async function runScheduleFeatureAnnouncement(env, opts = {}) {
+  if (!opts.skipRecord) {
+    await recordAdminAnnouncement(env, {
+      text: buildScheduleFeatureAnnouncementPlain(),
+      urgent: false,
+    });
+  }
+  const users = await listAllSubscribers(env, true);
+  const targets = users.filter((u) => u.subscribed !== false && !u.blocked);
+  const botMeta = await getBotMeta(env);
+  const botUsername = (botMeta && botMeta.username) || "viethubnews_bot";
+  const caption = buildScheduleFeatureAnnouncementCaption();
+
+  const privateMarkup = {
+    inline_keyboard: [
+      [{ text: "⏰ Mở Lịch học cá nhân", callback_data: "sched:home" }],
+      [
+        { text: "🎬 Xem video hướng dẫn", callback_data: "sched:video" },
+        { text: "📌 Menu", callback_data: "m:home" },
+      ],
+    ],
+  };
+  const groupMarkup = {
+    inline_keyboard: [
+      [{ text: "⏰ Mở chat riêng cài Lịch học", url: `https://t.me/${botUsername}?start=lichhoc` }],
+      [{ text: "📌 Menu", callback_data: "m:home" }],
+    ],
+  };
+
+  let photoSource = "";
+  if (env && env.SUBSCRIBERS_KV) {
+    photoSource = String((await env.SUBSCRIBERS_KV.get(SCHEDULE_RESULT_PHOTO_KV_KEY).catch(() => "")) || "").trim();
+  }
+  if (!photoSource) photoSource = SCHEDULE_RESULT_PHOTO_URL;
+
+  let sent = 0;
+  let blocked = 0;
+  let failed = 0;
+  let photoCached = Boolean(photoSource && !photoSource.startsWith("http"));
+
+  const sendOne = async (u) => {
+    const markup = isGroupRecord(u) ? groupMarkup : privateMarkup;
+    let res = await deliverToTarget(env, u, caption, markup, photoSource);
+    if (res.status === "failed" && photoSource.startsWith("http")) {
+      const extra = u.threadId ? { message_thread_id: u.threadId } : {};
+      const rMp = await sendPhotoMultipart(env, u.id, SCHEDULE_RESULT_PHOTO_URL, caption, markup, extra);
+      if (rMp && rMp.ok) res = { status: "sent", res: rMp };
+    }
+    if (res.status === "sent") {
+      sent += 1;
+      if (!photoCached && res.res && res.res.result && Array.isArray(res.res.result.photo) && res.res.result.photo.length) {
+        const fid = res.res.result.photo[res.res.result.photo.length - 1].file_id;
+        if (fid) {
+          photoSource = fid;
+          photoCached = true;
+          if (env && env.SUBSCRIBERS_KV) {
+            await env.SUBSCRIBERS_KV.put(SCHEDULE_RESULT_PHOTO_KV_KEY, String(fid)).catch(() => {});
+          }
+        }
+      }
+    } else if (res.status === "blocked") {
+      blocked += 1;
+    } else {
+      failed += 1;
+    }
+  };
+
+  // Gửi mục tiêu đầu tiên trước để lấy photo file_id cache cho toàn bộ các đợt sau
+  if (targets.length > 0 && !photoCached) {
+    await sendOne(targets[0]);
+  }
+  const rest = targets.length > 0 && (sent + blocked + failed === 1) ? targets.slice(1) : targets;
+  for (let i = 0; i < rest.length; i += 20) {
+    const batch = rest.slice(i, i + 20);
+    await Promise.all(batch.map((u) => sendOne(u)));
+  }
+
+  return {
+    ok: true,
+    total: targets.length,
+    sent,
+    blocked,
+    failed,
+    photoCached,
+    recorded: !opts.skipRecord,
+  };
 }
 
 function isGroupChat(chat) {
@@ -2786,6 +3014,9 @@ async function handleMessage(msg, env, ctx = null) {
     }
     const rec = await loadUserSchedule(env, chatId);
     const mode = (cmd === "/homnay" || cmd === "/ngaymai") ? "today" : "home";
+    if (mode === "home") {
+      await sendScheduleGuideVideo(env, chatId);
+    }
     const v = scheduleHomeView(rec, mode);
     await sendMsg(env, chatId, v.text, v.markup);
     return;
@@ -2833,6 +3064,13 @@ async function handleMessage(msg, env, ctx = null) {
     return;
   }
   if (cmd === "/start" || cmd === "/menu") {
+    if (cmd === "/start" && isPrivate && /^lichhoc$/i.test(arg)) {
+      const rec = await loadUserSchedule(env, chatId);
+      await sendScheduleGuideVideo(env, chatId);
+      const v = scheduleHomeView(rec, "home");
+      await sendMsg(env, chatId, v.text, v.markup);
+      return;
+    }
     const v = mainMenuView(viewOpts);
     await sendMsg(env, chatId, v.text, v.markup, threadExtra);
     return;
@@ -2987,12 +3225,25 @@ async function handleCallback(cb, env, ctx = null) {
       await answerCb(env, cb.id, "🔒 Vui lòng quản lý lịch học trong tin nhắn riêng.", true);
       return;
     }
-    if (data === "sched:home" || data === "sched:today" || data === "sched:all") {
+    if (data === "sched:home") {
+      await answerCb(env, cb.id, "Đang mở Lịch học cá nhân...");
+      const rec = await loadUserSchedule(env, chatId);
+      await sendScheduleGuideVideo(env, chatId);
+      const v = scheduleHomeView(rec, "home");
+      if (chatId) await sendMsg(env, chatId, v.text, v.markup);
+      return;
+    }
+    if (data === "sched:back" || data === "sched:today" || data === "sched:all") {
       await answerCb(env, cb.id);
       const rec = await loadUserSchedule(env, chatId);
-      const mode = data.split(":")[1];
+      const mode = data === "sched:back" ? "home" : data.split(":")[1];
       const v = scheduleHomeView(rec, mode);
       if (chatId && messageId) await editMsg(env, chatId, messageId, v.text, v.markup);
+      return;
+    }
+    if (data === "sched:video") {
+      await answerCb(env, cb.id, "Đang gửi video hướng dẫn...");
+      if (chatId) await sendScheduleGuideVideo(env, chatId);
       return;
     }
     if (data === "sched:on" || data === "sched:off") {
@@ -3039,7 +3290,7 @@ async function handleCallback(cb, env, ctx = null) {
           {
             inline_keyboard: [[
               { text: "🗑️ Xác nhận xoá", callback_data: "sched:clear_confirm" },
-              { text: "⬅️ Quay lại", callback_data: "sched:home" },
+              { text: "⬅️ Quay lại", callback_data: "sched:back" },
             ]],
           }
         );
@@ -4556,9 +4807,11 @@ function scheduleHomeView(record, mode = "home") {
       "",
       "<b>Cách lấy tệp lịch học .htm từ Online HUB:</b>",
       "1. Đăng nhập <b>Online HUB</b> → mục <b>Thời khóa biểu - Lịch thi</b>.",
-      "2. Bấm <b>In thời khóa biểu</b> → bấm <b>Cancel</b> để giữ trang danh sách.",
+      "2. Chọn đúng học kỳ → bấm <b>In thời khóa biểu</b> → bấm <b>Cancel</b> đóng hộp thoại in.",
       "3. Chuột phải chọn <b>Save as (Ctrl+S)</b> lưu tệp <code>Print_.htm</code>.",
       "4. Gửi trực tiếp tệp <code>.htm</code> / <code>.html</code> đó vào khung chat riêng này.",
+      "",
+      "⚠️ <b>Lưu ý bước cuối:</b> Sau khi nạp tệp xong, nhớ bấm nút <b>📚 Tất cả môn</b> để kiểm tra đầy đủ tất cả các môn học và giữ <b>Nhắc giờ: Đang bật</b> — nếu thiếu môn hoặc tắt nhắc thì BOT sẽ không thông báo!",
       "",
       "• Quy ước giờ vào lớp: <b>Ca Sáng 07:00</b> · <b>Ca Chiều 13:00</b>.",
       "• Tự động nhắc riêng trước <b>12 tiếng</b> và trước <b>30 phút</b>.",
@@ -4566,7 +4819,10 @@ function scheduleHomeView(record, mode = "home") {
     return {
       text,
       markup: {
-        inline_keyboard: [[{ text: "⬅️ Menu", callback_data: "m:home" }]],
+        inline_keyboard: [
+          [{ text: "🎬 Xem lại video hướng dẫn", callback_data: "sched:video" }],
+          [{ text: "⬅️ Menu", callback_data: "m:home" }],
+        ],
       },
     };
   }
@@ -4640,7 +4896,11 @@ function scheduleHomeView(record, mode = "home") {
     }
   }
 
-  lines.push("", "Gửi tệp <code>.htm</code> mới bất kỳ lúc nào để cập nhật lịch.");
+  lines.push(
+    "",
+    "⚠️ Nhớ bấm <b>📚 Tất cả môn</b> kiểm tra đủ lịch (tránh thiếu môn làm BOT không thông báo).",
+    "Gửi tệp <code>.htm</code> mới bất kỳ lúc nào để cập nhật lịch."
+  );
 
   return {
     text: lines.join("\n"),
@@ -4657,9 +4917,10 @@ function scheduleHomeView(record, mode = "home") {
           { text: "🧪 Nhắc thử", callback_data: "sched:test" },
         ],
         [
+          { text: "🎬 Video hướng dẫn", callback_data: "sched:video" },
           { text: "🗑️ Xoá lịch", callback_data: "sched:clear_ask" },
-          { text: "⬅️ Menu", callback_data: "m:home" },
         ],
+        [{ text: "⬅️ Menu", callback_data: "m:home" }],
       ],
     },
   };
@@ -4798,7 +5059,8 @@ async function handleScheduleDocumentUpload(msg, env) {
     const termPart = parsed.semester ? ` (${escapeHtml(parsed.semester)})` : "";
     const endedPart = parsed.endedCourseCount > 0 ? ` · bỏ qua ${parsed.endedCourseCount} môn đã kết thúc` : "";
     const banner = `✅ <b>Đã nhập ${parsed.classes.length} lịch học${termPart} từ</b> <code>${escapeHtml(parsed.fileName)}</code>${endedPart}\n` +
-      "Hệ thống sẽ nhắc riêng bạn trước <b>12 tiếng</b> và <b>30 phút</b> (Sáng <b>07:00</b> · Chiều <b>13:00</b>).\n\n";
+      "Hệ thống sẽ nhắc riêng bạn trước <b>12 tiếng</b> và <b>30 phút</b> (Sáng <b>07:00</b> · Chiều <b>13:00</b>).\n" +
+      "⚠️ <b>Bước cuối bắt buộc:</b> Bấm nút <b>📚 Tất cả môn</b> bên dưới kiểm tra đủ danh sách môn học để BOT không bỏ sót thông báo!\n\n";
     if (waitId) await editMsg(env, chatId, waitId, banner + view.text, view.markup);
     else await sendMsg(env, chatId, banner + view.text, view.markup);
   } catch (e) {
@@ -4893,6 +5155,25 @@ export default {
     if (url.pathname === "/api/schedule/parse" && request.method === "POST") {
       return await handleApiScheduleParse(request);
     }
+    if (url.pathname === "/api/admin/announce-once" && request.method === "POST") {
+      if (!env || !env.SUBSCRIBERS_KV || !env.BOT_TOKEN) {
+        return apiJsonResponse({ ok: false, error: "Server not configured" }, 500, 0);
+      }
+      const token = String(request.headers.get("X-Once-Token") || "").trim();
+      const expected = String((await env.SUBSCRIBERS_KV.get("once:announce_sched_v120").catch(() => "")) || "").trim();
+      if (!token || !expected || token !== expected) {
+        return apiJsonResponse({ ok: false, error: "Forbidden" }, 403, 0);
+      }
+      await env.SUBSCRIBERS_KV.delete("once:announce_sched_v120").catch(() => {});
+      const alreadyDone = await env.SUBSCRIBERS_KV.get("announce:sched_v120_done", { type: "json" }).catch(() => null);
+      if (alreadyDone && alreadyDone.done) {
+        return apiJsonResponse({ ok: true, alreadySent: true, ...alreadyDone }, 200, 0);
+      }
+      const stat = await runScheduleFeatureAnnouncement(env);
+      const receipt = { done: true, at: new Date().toISOString(), ...stat };
+      await env.SUBSCRIBERS_KV.put("announce:sched_v120_done", JSON.stringify(receipt)).catch(() => {});
+      return apiJsonResponse(receipt, 200, 0);
+    }
     if (url.pathname === "/api/subscribers" && request.method === "GET") {
       if (!env.BOT_TOKEN) return new Response("Missing token", { status: 500 });
       const expected = await sha256Hex(`${env.BOT_TOKEN}:subscribers`);
@@ -4956,4 +5237,7 @@ export {
   buildDigestView,
   buildStatusView,
   formatBroadcastPayload,
+  sendScheduleGuideVideo,
+  buildScheduleFeatureAnnouncementCaption,
+  runScheduleFeatureAnnouncement,
 };
